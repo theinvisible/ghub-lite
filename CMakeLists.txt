@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 # The only place with the version number. Resources, manifests and code read it from the
 # generated version.h and the generated manifests below.
-project(ghub-lite VERSION 1.0.0 LANGUAGES CXX)
+project(ghub-lite VERSION 1.0.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
