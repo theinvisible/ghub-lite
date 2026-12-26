@@ -1,0 +1,80 @@
+name: Build
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Not windows-latest: the preset asks for the "Visual Studio 17 2022" generator,
+    # and windows-latest ships Visual Studio 2026 by now.
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check translations
+        shell: pwsh
+        run: tools/check_translations.ps1
+
+      - name: Configure
+        run: cmake --preset msvc-release
+
+      # Read from the generated version.h rather than CMakeLists.txt: this is the number
+      # that actually ends up in the binaries.
+      - name: Determine version
+        id: version
+        shell: pwsh
+        run: |
+          $header = Get-Content build/msvc-release/generated/version.h -Raw
+          if ($header -notmatch '#define GL_VERSION\s+"([^"]+)"') { throw 'GL_VERSION not found' }
+          $version = $Matches[1]
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match version $version in CMakeLists.txt"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Build
+        run: cmake --build --preset msvc-release
+
+      - name: Stage installer and checksum
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $name = "ghub-lite-setup-$env:VERSION.exe"
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item build/msvc-release/Release/ghub-lite-setup.exe "dist/$name"
+          $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLower()
+          # LF, not CRLF: otherwise sha256sum -c looks for a file name ending in \r.
+          [IO.File]::WriteAllText("$PWD/dist/$name.sha256", "$hash  $name`n")
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ghub-lite-setup
+          path: dist/
+          if-no-files-found: error
+
+  # A job of its own so that only this one gets write access; the build also runs for
+  # pull requests.
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ghub-lite-setup
+          path: dist
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "ghub-lite ${GITHUB_REF_NAME#v}" --generate-notes

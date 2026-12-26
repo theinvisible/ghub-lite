@@ -1,8 +1,8 @@
 # ghub-lite — Hinweise für Claude Code
 
 Schlanker Win32-Ersatz für Logitech G HUB: DPI und Signalrate der Maus, G-Tasten der
-Tastatur. Fachliche Beschreibung steht im `README.md` — hier steht nur, was beim Arbeiten
-am Code hilft.
+Tastatur. Fachliche Beschreibung steht im `README.md` (deutsch: `README.de.md`) — hier
+steht nur, was beim Arbeiten am Code hilft.
 
 ## Harte Vorgaben
 
@@ -10,8 +10,13 @@ am Code hilft.
   Bibliothek hinzufügen will, muss das begründen — `dumpbin /dependents` ist der Prüfstein.
 * **Reines Win32**, kein Framework, kein Direct3D/Direct2D. Die Oberfläche ist GDI plus
   System-Controls; nur der Schieberegler ist selbst gezeichnet.
-* **Kommentare auf Deutsch**, ohne Umlaute im Quelltext (nur in Zeichenketten für die
-  Oberfläche). Kommentare erklären das *Warum*, nicht das Was.
+* **Quellsprache ist Englisch**: Kommentare, Bezeichner, Skripte, Workflow und die Texte im
+  Code. Kommentare erklären das *Warum*, nicht das Was.
+* **Sichtbare Texte immer über `tr(L"English text")`** und im selben Zug in jeden Katalog
+  `src/i18n/lang_*.cpp` eintragen, `tools/check_translations.ps1` prüft das (auch in der CI).
+  Texte, die über eine Variable laufen, mit `mark()` kennzeichnen. Nichts Übersetztes im
+  Schnappschuss des Managers ablegen, was länger lebt als eine Statusmeldung — die Sprache ist
+  im laufenden Betrieb umschaltbar.
 * `/W4 /permissive-` muss warnungsfrei bleiben.
 
 ## Bauen und Starten
@@ -44,7 +49,7 @@ CMake erzeugt daraus `build/<preset>/generated/version.h` (für Code und `.rc`) 
 Manifeste aus `res/*.manifest.in` — dort nichts von Hand eintragen. Sie erscheint im
 Fenstertitel, in den Dateieigenschaften, in „Apps & Features“ und in `hidpp_dump`.
 
-Nicht `cmake-build-relwithdebinfo` nehmen (1,33 MB gegen 322 KB). Es gibt eine
+Nicht `cmake-build-relwithdebinfo` nehmen (1,33 MB gegen 370 KB). Es gibt eine
 Einzelinstanz-Sperre: ein zweiter Start holt das vorhandene Fenster nach vorn und beendet
 sich. Läuft die installierte Instanz, schlägt das Linken der Build-Exe **nicht** mehr fehl
 (anderer Pfad) — beim Test aus dem Build-Verzeichnis greift aber die Einzelinstanz-Sperre.
@@ -54,14 +59,26 @@ also auch auf das neu gestartete ghub-lite. Stattdessen `-PassThru` und `WaitFor
 Und `$null` als String-Argument an P/Invoke wird zu `""`: `FindWindowW("GhubLiteMain", $null)`
 findet nichts, als zweiten Parameter `IntPtr` deklarieren und `[IntPtr]::Zero` übergeben.
 
+## Release
+
+Ein gepushter Tag `vX.Y.Z` löst `.github/workflows/build.yml` aus: bauen, Setup samt
+SHA256-Prüfsumme an ein GitHub-Release hängen. Vorher die Version in `CMakeLists.txt` erhöhen
+und committen — passt der Tag nicht dazu, bricht der Lauf ab. Pushes auf `master` und Pull
+Requests bauen nur, das Setup liegt dann als Artefakt am Lauf.
+
+Der Runner ist fest `windows-2022`, weil das Preset den Generator „Visual Studio 17 2022“
+verlangt; `windows-latest` bringt VS 2026 mit. Generator und Runner nur gemeinsam ändern.
+
 ## Aufbau
 
 ```
 src/hidpp/    Protokoll und Geraeteverwaltung, keine UI-Abhaengigkeit
 src/ui/       Fenster, Panels, Dark Mode
 src/app/      Einstiegspunkt, Einstellungen, Tastenkombinationen senden, ipc.h
+src/i18n/     tr() und je Sprache ein Katalog; Anleitung fuer neue Sprachen in i18n.h
 src/setup/    ghub-lite-setup -- Installer pro Benutzer, bettet ghub-lite.exe ein
-tools/        hidpp_dump -- Konsolen-Probe, benutzt dieselbe hidpp-Schicht
+tools/        hidpp_dump -- Konsolen-Probe, benutzt dieselbe hidpp-Schicht;
+              check_translations.ps1
 ```
 
 Drei Threads: der UI-Thread, ein **Worker** im `Manager` (alle Geräte-E/A) und pro

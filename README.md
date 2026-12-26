@@ -1,221 +1,242 @@
 # ghub-lite
 
-Schlanke Win32-Alternative zu Logitech G HUB für das, was man wirklich laufend braucht:
-**DPI-Auflösung** und **Signalrate** von Logitech-Mäusen sowie die **G-Tasten** der
-G-Series-Tastaturen.
+**English** · [Deutsch](README.de.md)
 
-Ein einzelnes Binary, ~290 KB, keine Abhängigkeiten außer System-DLLs, kein Dienst,
-kein Installer. Dark Mode folgt dem Systemthema.
+A lean Win32 alternative to Logitech G HUB for the things you actually need all the time:
+**DPI resolution** and **report rate** of Logitech mice and the **G-keys** of the G series
+keyboards.
 
-Zum Vergleich: G HUB fährt dafür ein Electron-Frontend plus Dauerdienst hoch — auf dem
-Entwicklungsrechner waren das fünf `lghub.exe` plus `lghub_agent`, Tray und Updater.
+A single binary, ~370 KB, no dependencies other than system DLLs, no service. Dark mode
+follows the system theme, the language (English, German) follows the Windows display language.
 
-## Stand
+For comparison: G HUB starts an Electron front end plus a permanent service for this — on the
+development machine that was five `lghub.exe` plus `lghub_agent`, tray and updater.
 
-Entwickelt und verifiziert gegen eine **Logitech G502 X PLUS** an einem
-POWERPLAY/LIGHTSPEED-Empfänger (`VID_046D&PID_C53A`) und eine **Logitech G815** per USB
-(`VID_046D&PID_C33F`).
+## Status
 
-| Was | Wie |
+Developed and verified against a **Logitech G502 X PLUS** on a POWERPLAY/LIGHTSPEED receiver
+(`VID_046D&PID_C53A`) and a **Logitech G815** via USB (`VID_046D&PID_C33F`).
+
+| What | How |
 |---|---|
-| DPI lesen/setzen | HID++ 2.0 Feature `0x2201` v2 — verifiziert |
-| Signalrate lesen/setzen | HID++ 2.0 Feature `0x8060` v0 — verifiziert |
-| G-Tasten erkennen, Software-Modus | Feature `0x8010` v0, 5 Tasten — verifiziert |
-| G-Tastendruck → Kombination senden | verifiziert — Bit 0 = G1, aufsteigend bis G5 |
-| DPI über `0x2202` | implementiert, mangels Gerät **nicht** gegengeprüft |
-| Signalrate über `0x8061` (2k/4k/8k) | implementiert, mangels Gerät **nicht** gegengeprüft |
-| Akku | `0x1004` UnifiedBattery, sonst `0x1000` |
-| Onboard-/Host-Modus | `0x8100` fn2 lesen, fn1 nur als Moduswechsel für die Signalrate — kein Profilspeicher-Write |
+| Read/set DPI | HID++ 2.0 feature `0x2201` v2 — verified |
+| Read/set report rate | HID++ 2.0 feature `0x8060` v0 — verified |
+| Detect G-keys, software mode | feature `0x8010` v0, 5 keys — verified |
+| G-key press → send combination | verified — bit 0 = G1, ascending to G5 |
+| DPI through `0x2202` | implemented, **not** cross-checked for lack of a device |
+| Report rate through `0x8061` (2k/4k/8k) | implemented, **not** cross-checked for lack of a device |
+| Battery | `0x1004` UnifiedBattery, otherwise `0x1000` |
+| Onboard/host mode | `0x8100` fn2 to read, fn1 only as a mode change for the report rate — no write to the profile memory |
 
-## Wie es funktioniert
+## Installing
 
-Logitech-Geräte sprechen HID++ 2.0 über vendor-definierte HID-Collections. Welche
-Usage-Page dabei benutzt wird, ist **geräteabhängig** — gemessen an dieser Hardware:
+Download `ghub-lite-setup-x.y.z.exe` from the
+[releases page](https://github.com/theinvisible/ghub-lite/releases) and run it. It installs per
+user to `%LOCALAPPDATA%\Programs\ghub-lite`, without admin rights; remove it through "Apps &
+Features". Your settings are kept.
+
+The setup is not signed, so Windows SmartScreen may warn about it. The SHA256 checksum is next
+to the download.
+
+## How it works
+
+Logitech devices speak HID++ 2.0 through vendor-defined HID collections. Which usage page is
+used for that **depends on the device** — measured on this hardware:
 
 ```
-Maus am Empfänger   MI_02&COL01/COL02   UP:FF00  U:0001 / U:0002    short + long
-Tastatur G815       MI_01&COL04/COL05   UP:FF43  U:0602 / U:0604    long + very long
+Mouse on receiver   MI_02&COL01/COL02   UP:FF00  U:0001 / U:0002    short + long
+Keyboard G815       MI_01&COL04/COL05   UP:FF43  U:0602 / U:0604    long + very long
 ```
 
-Die Usage-Nummern sind also nicht übertragbar, die **Reportlängen** dagegen schon
-(7 / 20 / 64 Byte inkl. Report-ID). Deshalb sortiert `find_endpoints()` die Collections
-nach Länge statt nach Usage — sonst bräuchte jedes Gerät einen Sonderfall.
+So the usage numbers do not carry over, but the **report lengths** do (7 / 20 / 64 bytes
+including the report ID). That is why `find_endpoints()` sorts the collections by length
+instead of by usage — otherwise every device would need a special case.
 
-Das ist der Kniff unter Windows: die eigentliche Maus-Collection trägt die Kennung
-`HID_DEVICE_SYSTEM_MOUSE` und lässt sich nicht mit Schreibzugriff öffnen — die
-Vendor-Collections dagegen schon, ohne Adminrechte.
+This is the trick on Windows: the actual mouse collection carries the identifier
+`HID_DEVICE_SYSTEM_MOUSE` and cannot be opened with write access — the vendor collections can,
+without admin rights.
 
-Gesendet wird ausschließlich über den Long-Kanal. Ein **Verteiler-Thread** liest dauerhaft
-auf allen offenen Collections und sortiert jede Meldung ein: passt sie zu einer wartenden
-Anfrage, bekommt sie der Wartende, sonst geht sie an den Meldungs-Handler. Die
-Unterscheidung ist verlässlich, weil Antworten die swId ihrer Anfrage tragen (reihum
-`2…15`, damit eine verspätete Antwort nicht bei der nächsten Anfrage landet) und
-unaufgeforderte Meldungen `swId 0`. Ohne diesen Dauerbetrieb gingen G-Tastendrücke
-verloren, weil zwischen zwei Anfragen niemand liest.
+Requests are sent through the long channel only. A **dispatcher thread** permanently reads from
+all open collections and sorts every report: if it matches a waiting request, the waiter gets
+it, otherwise it goes to the notification handler. The distinction is reliable because replies
+carry the swId of their request (`2…15` in turn, so that a late reply does not end up with the
+next request) and unsolicited reports carry `swId 0`. Without this continuous operation G-key
+presses would be lost, because nobody reads between two requests.
 
-Feature-Indizes sind **geräteabhängig** und werden zur Laufzeit über `IRoot` (`0x0000`,
-liegt immer auf Index 0) aufgelöst und gecacht. Nichts davon ist hartkodiert.
+Feature indices **depend on the device** and are resolved at run time through `IRoot`
+(`0x0000`, always at index 0) and cached. None of this is hard-coded.
 
-## Bedienung
+## Usage
 
-Fenster: Gerät wählen, DPI per Schieberegler, Zahlenfeld oder Schnellwahl setzen,
-Signalrate per Radioknopf. Beides wirkt sofort.
+Window: choose a device, set the DPI with the slider, number field or presets, the report rate
+with a radio button. Both take effect immediately.
 
-Das Symbol im Infobereich bietet dieselben Werte als Kontextmenü.
+The icon in the notification area offers the same values as a context menu. *Language* in that
+menu changes the language; *Automatic* follows Windows.
 
-### Warum nur ein DPI-Wert und nicht fünf Stufen?
+### Why only one DPI value and not five steps?
 
-`0x2201 setSensorDpi` setzt genau **eine** aktive Auflösung. Die fünf Stufen, die G HUB
-anzeigt, liegen im Onboard-Profilspeicher der Maus, und da schreibt ghub-lite bewusst nicht
-hinein. Die Schnellwahlknöpfe sind deshalb *unsere* Werte aus `settings.ini`, kein
-Gerätezustand.
+`0x2201 setSensorDpi` sets exactly **one** active resolution. The five steps G HUB shows live
+in the onboard profile memory of the mouse, and ghub-lite deliberately does not write there. The
+preset buttons are therefore *our* values from `settings.ini`, not device state.
 
-### G-Tasten
+### G-keys
 
-Die Geräteliste oben im Fenster führt Maus **und** Tastatur; der Bereich darunter wechselt
-je nach Gerätetyp. Bei der Tastatur steht dort eine Zeile pro G-Taste: aktuelle Belegung,
-*Ändern*, *Löschen*.
+The device list at the top of the window contains mouse **and** keyboard; the area below changes
+with the type of device. For the keyboard it shows one row per G-key: current assignment,
+*Change*, *Clear*.
 
-*Ändern* startet die Aufnahme — die nächste Tastenkombination wird übernommen, Escape
-bricht ab. Während der Aufnahme hängt ein `WH_KEYBOARD_LL`-Hook, der die Tasten schluckt,
-damit die aufgenommene Kombination nicht nebenbei irgendwo im System landet. Ohne Hook
-wären Win-Kombinationen und Druck gar nicht erfassbar.
+*Change* starts the capture — the next key combination is taken over, Escape cancels. During the
+capture a `WH_KEYBOARD_LL` hook swallows the keys so that the captured combination does not end
+up somewhere in the system on the side. Without the hook, Win combinations and Print Screen
+could not be captured at all.
 
-**Das ist keine Umbelegung im Gerät.** `0x8010` schaltet die G-Tasten nur in den
-Software-Modus: ihre Druckereignisse kommen als HID++-Meldungen bei ghub-lite an, und
-ghub-lite sendet daraufhin die hinterlegte Kombination per `SendInput`. Daraus folgt:
+**This does not remap anything in the device.** `0x8010` merely switches the G-keys to software
+mode: their key events arrive at ghub-lite as HID++ reports, and ghub-lite then sends the stored
+combination through `SendInput`. It follows that:
 
-* **Läuft ghub-lite nicht, tun die G-Tasten nichts.** Deshalb der Haken *G-Tasten von
-  ghub-lite auswerten* und die Option *Beim Anmelden starten*.
-* Beim Beenden wird der Software-Modus abgeschaltet, damit die Tasten auf ihre
-  Onboard-Belegung zurückfallen statt tot zu bleiben.
-* Nach Aus/Ein oder Neuanstecken wird er automatisch wieder gesetzt.
+* **If ghub-lite is not running, the G-keys do nothing.** Hence the check box *Let ghub-lite
+  handle the G-keys* and the option *Start at sign-in*.
+* On exit the software mode is switched off so that the keys fall back to their onboard
+  assignment instead of staying dead.
+* It is set again automatically after power-cycling or replugging.
 
-Echte Umbelegung ginge nur über das Onboard-Profil (`0x8100`) — siehe *Nicht enthalten*.
+Real remapping would only be possible through the onboard profile (`0x8100`) — see *Not
+included*.
 
-### Persistenz
+### Persistence
 
-Die Maus läuft im Onboard-Modus; ein gesetzter Wert überlebt Aus-/Einschalten nicht
-zwingend. ghub-lite merkt sich die Werte deshalb selbst und wendet sie erneut an:
+The mouse runs in onboard mode; a value that was set does not necessarily survive power-cycling.
+ghub-lite therefore remembers the values itself and applies them again:
 
-* beim Programmstart
-* bei `WM_DEVICECHANGE` (Empfänger an-/abgesteckt)
-* sobald ein zuvor stummes Gerät wieder antwortet (Aufwachen, Funkwiederkehr)
+* at program start
+* on `WM_DEVICECHANGE` (receiver plugged in or unplugged)
+* as soon as a previously silent device answers again (waking up, radio link restored)
 
-Dafür muss das Programm laufen — daher Infobereich-Symbol und die Option
-*Beim Anmelden starten* (Eintrag unter `HKCU\...\CurrentVersion\Run`, nur auf Klick).
+The program has to be running for that — hence the notification area icon and the option *Start
+at sign-in* (entry under `HKCU\...\CurrentVersion\Run`, only when clicked).
 
-## Einstellungen
+## Settings
 
-`%APPDATA%\ghub-lite\settings.ini`, von Hand editierbar:
+`%APPDATA%\ghub-lite\settings.ini`, editable by hand:
 
 ```ini
 [app]
 minimize_to_tray=1
-presets=800,1600,3200,6400      ; Schnellwahlknöpfe, bis zu 8
+presets=800,1600,3200,6400      ; preset buttons, up to 8
+language=auto                   ; auto, en or de
 
-[device.C4F515BE]               ; Schlüssel = Unit-ID aus HID++ 0x0003
+[device.C4F515BE]               ; key = unit ID from HID++ 0x0003
 dpi=3200
 rate=1000
 
-[device.30394719]               ; die Tastatur
+[device.30394719]               ; the keyboard
 gkeys_active=1
-gkey1=Ctrl+Shift+F13            ; sprachneutral abgelegt, deutsch angezeigt
+gkey1=Ctrl+Shift+F13            ; stored language-neutral, displayed translated
 gkey2=Alt+F4
 ```
 
 ## G HUB
 
-Für **DPI und Signalrate** muss G HUB nicht beendet sein — die Schreibzugriffe
-funktionieren auch parallel. Aber `lghub_agent` pollt dieselben Geräte und setzt eigene
-Werte durch, sobald es meint, etwas korrigieren zu müssen.
+For **DPI and report rate** G HUB does not have to be closed — the writes work alongside it. But
+`lghub_agent` polls the same devices and enforces its own values as soon as it thinks something
+needs correcting.
 
-Für die **G-Tasten** ist ein beendetes G HUB praktisch Voraussetzung: es beansprucht
-denselben Software-Modus und bekommt dieselben Tastendrücke, würde also parallel eigene
-Aktionen auslösen.
+For the **G-keys** a closed G HUB is practically a prerequisite: it claims the same software mode
+and receives the same key presses, so it would trigger its own actions in parallel.
 
-ghub-lite weist auf laufende `lghub*`-Prozesse hin, beendet sie aber nie von sich aus.
+ghub-lite points out running `lghub*` processes but never ends them on its own.
 
-## Bauen
+## Building
 
 ```
 cmake --preset msvc-release
 cmake --build --preset msvc-release
 ```
 
-Braucht VS 2022 (MSVC 14.4x) und das Windows SDK. Statische CRT, damit die Exe ohne
-VC++-Redistributable läuft.
+Needs VS 2022 (MSVC 14.4x) and the Windows SDK. Static CRT, so that the exe runs without the VC++
+redistributable.
 
-## Werkzeuge
+### Translating
 
-`hidpp_dump.exe` ist die Konsolen-Probe, mit der der Protokollteil entwickelt wurde:
+The source language is English: the code says `tr(L"Exit")`, and every other language is a
+catalog in `src/i18n/`. A new language needs
+
+1. a copy of `lang_de.cpp` with the right-hand side translated,
+2. a declaration and an entry in the list in `i18n.cpp`,
+3. a line in `CMakeLists.txt`.
+
+`tools/check_translations.ps1` reports missing and stale entries; whatever is missing appears in
+English.
+
+## Tools
+
+`hidpp_dump.exe` is the console probe the protocol part was developed with:
 
 ```
-hidpp_dump                      Endpunkte, Steckplätze, Feature-Tabelle, Rohantworten
-hidpp_dump --extended           zusätzlich die weniger sicher dokumentierten Getter
-hidpp_dump --slot 1             nur einen Geräteindex
-hidpp_dump --set-dpi 1600       schreiben und zurücklesen
+hidpp_dump                      endpoints, slots, feature table, raw replies
+hidpp_dump --extended           additionally the getters that are less reliably documented
+hidpp_dump --slot 1             only one device index
+hidpp_dump --set-dpi 1600       write and read back
 hidpp_dump --set-rate 500
-hidpp_dump --manager            Selbsttest der Schicht, die auch die GUI benutzt
-hidpp_dump --listen 30          G-Tasten in den Software-Modus und rohe Meldungen mitschreiben
+hidpp_dump --manager            self-test of the layer the GUI uses as well
+hidpp_dump --listen 30          put the G-keys into software mode and log raw reports
 ```
 
-Sie ruft von sich aus ausschließlich Getter auf. Gesetzt wird nur über die expliziten
-Schalter. Eine Referenzausgabe liegt in `docs/devlog/`.
+On its own it only calls getters. It only sets something through the explicit switches. Reference
+output is in `docs/devlog/` (in German).
 
-### Steckplatz-Antworten des Empfängers
+### Slot replies of the receiver
 
-Beim Abklopfen der Indizes `0xFF` und `1…6` antwortet der Empfänger unterschiedlich, und
-der Unterschied ist wichtig:
+When probing the indices `0xFF` and `1…6` the receiver answers differently, and the difference
+matters:
 
-| Antwort | Bedeutung |
+| Reply | Meaning |
 |---|---|
-| gültige Ping-Antwort | Gerät da und wach |
-| `8F 09` Ressourcenfehler | gepaart, aber gerade im Schlaf |
-| `8F 08` unbekanntes Gerät | Steckplatz leer |
-| `8F 01` unbekannte Unterfunktion | der Empfänger selbst auf `0xFF` |
-| Zeitüberschreitung | gepaart, funkt aber nicht — leere Plätze antworten prompt |
+| valid ping reply | device present and awake |
+| `8F 09` resource error | paired but currently asleep |
+| `8F 08` unknown device | slot empty |
+| `8F 01` unknown subfunction | the receiver itself at `0xFF` |
+| timeout | paired but not transmitting — empty slots answer promptly |
 
-Deshalb verschwindet eine schlafende Maus in ghub-lite nicht aus der Liste, sondern steht
-als *nicht verbunden* drin und wird beim Aufwachen automatisch nachgezogen.
+That is why a sleeping mouse does not vanish from the list in ghub-lite but is shown as *not
+connected* and picked up automatically when it wakes up.
 
-## Nicht enthalten
+## Not included
 
-RGB, Makros, M1/M2/M3-Bänke, Onboard-Profile schreiben, andere Aktionen als
-Tastenkombinationen (Programmstart, Textbaustein), Tastenbelegung der Maus.
+RGB, macros, M1/M2/M3 banks, writing onboard profiles, actions other than key combinations
+(starting programs, text snippets), button assignment of the mouse.
 
-Das Onboard-Profil-Schreiben (`0x8100`) wäre der nächste sinnvolle Schritt: damit
-überlebten DPI, Signalrate und G-Tasten-Belegung auch ohne laufendes Programm. Es braucht
-aber Lesen und Schreiben des Profilspeichers samt Backup/Restore als Sicherheitsnetz und
-kann nur, was die Firmware kann.
+Writing onboard profiles (`0x8100`) would be the next sensible step: DPI, report rate and G-key
+assignment would then survive without the program running. But it requires reading and writing the
+profile memory including backup/restore as a safety net, and it can only do what the firmware can.
 
-## Signalrate und Onboard-Modus
+## Report rate and onboard mode
 
-Gemessen an G502 X PLUS und G815: steht das Gerät im **Onboard-Modus** (`0x8100` fn2
-meldet `01`), lehnt es `setReportRate` mit HID++-Fehler `0x02` ab — die Signalrate gehört
-dort dem Profil im Gerät. **DPI lässt sich trotzdem setzen.** Im **Host-Modus** (`02`)
-funktioniert beides. G HUB schaltet beim Start auf Host-Modus, weshalb die Rate mit
-laufendem G HUB änderbar ist und ohne es nicht.
+Measured on the G502 X PLUS and G815: if the device is in **onboard mode** (`0x8100` fn2 reports
+`01`), it rejects `setReportRate` with HID++ error `0x02` — there the report rate belongs to the
+profile in the device. **The DPI can be set nonetheless.** In **host mode** (`02`) both work.
+G HUB switches to host mode when it starts, which is why the rate can be changed with G HUB
+running and cannot without it.
 
-ghub-lite löst das selbst, aber zurückhaltend:
+ghub-lite solves this itself, but with restraint:
 
-* Erst wird die Rate normal gesetzt. Nur wenn das **scheitert und das Gerät im
-  Onboard-Modus steht**, schaltet ghub-lite auf Host-Modus und versucht es erneut.
-* Klappt es auch dann nicht, wird der Modus sofort zurückgenommen — kein Umschalten
-  ohne Gegenwert.
-* Ein erzwungener Host-Modus landet als `host_mode=1` in der INI und wird beim nächsten
-  Start wiederhergestellt, bevor die Rate gesetzt wird.
-* **Beim Beenden schaltet ghub-lite zurück auf Onboard**, damit das Gerät ohne laufendes
-  Programm wieder sein eigenes Profil benutzt. Die Rate fällt dabei auf den Profilwert
-  zurück — das ist gewollt und der Preis dafür, nichts zu hinterlassen.
+* First the rate is set normally. Only if that **fails and the device is in onboard mode** does
+  ghub-lite switch to host mode and try again.
+* If it still does not work, the mode is reverted immediately — no switching without a benefit.
+* A forced host mode ends up as `host_mode=1` in the INI and is re-established at the next start
+  before the rate is set.
+* **On exit ghub-lite switches back to onboard**, so that the device uses its own profile again
+  without the program running. The rate then falls back to the profile value — that is intended
+  and the price for leaving nothing behind.
 
-`0x8100` fn1 ist damit die einzige schreibende Stelle an diesem Feature, und sie ist ein
-reiner Moduswechsel — **kein** Schreiben in den Profilspeicher. Wer den erzwungenen
-Host-Modus loswerden will, setzt `host_mode=0` in der INI.
+So `0x8100` fn1 is the only place that writes to this feature, and it is a pure mode change —
+**not** a write to the profile memory. To get rid of the forced host mode, set `host_mode=0` in
+the INI.
 
-Zum Prüfen von Hand:
+To check by hand:
 
 ```
-hidpp_dump --set-mode onboard|host [Index]   Betriebsmodus setzen
-hidpp_dump --host-test [Hz] [Index]          Moduswechsel + Rate messen, Zustand wiederherstellen
+hidpp_dump --set-mode onboard|host [index]   set the operating mode
+hidpp_dump --host-test [Hz] [index]          measure mode change + rate, restore the state
 ```
