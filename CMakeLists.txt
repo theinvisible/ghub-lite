@@ -147,7 +147,10 @@ set_source_files_properties(${GL_PAYLOAD} PROPERTIES HEADER_FILE_ONLY TRUE)
 
 add_executable(ghub-lite-setup WIN32
     src/setup/setup.cpp
+    src/setup/engine.cpp
+    src/setup/wizard.cpp
     src/app/settings.cpp
+    src/ui/theme.cpp
     res/setup.rc
     ${CMAKE_BINARY_DIR}/setup_payload.rc
     ${GL_PAYLOAD}
@@ -158,8 +161,11 @@ target_include_directories(ghub-lite-setup PRIVATE src ${GL_GEN_DIR})
 set_source_files_properties(${CMAKE_BINARY_DIR}/setup_payload.rc PROPERTIES
     OBJECT_DEPENDS ${GL_PAYLOAD})
 target_link_libraries(ghub-lite-setup PRIVATE
-    ghub_i18n comctl32 ole32 uuid shell32 advapi32 user32)
+    ghub_i18n comctl32 dwmapi uxtheme ole32 uuid shell32 advapi32 gdi32 user32)
 gl_set_warnings(ghub-lite-setup)
 if(MSVC)
-    set_target_properties(ghub-lite-setup PROPERTIES LINK_FLAGS "/MANIFEST:NO")
+    # /DEPENDENTLOADFLAG:0x800 = LOAD_LIBRARY_SEARCH_SYSTEM32: the setup runs from the download
+    # folder, and dwmapi/uxtheme would be looked up there first.
+    set_target_properties(ghub-lite-setup PROPERTIES
+        LINK_FLAGS "/MANIFEST:NO /DEPENDENTLOADFLAG:0x800")
 endif()

@@ -156,9 +156,9 @@ constexpr Entry kEntries[] = {
 
     // Setup
     {L"ghub-lite is still running and did not exit within 15 seconds.\n\n"
-     L"Please exit it through its notification area icon and start the setup again.",
+     L"Please exit it through its notification area icon and try again.",
      L"ghub-lite läuft noch und hat sich nicht innerhalb von 15 Sekunden beendet.\n\n"
-     L"Bitte über das Symbol im Infobereich beenden und das Setup erneut starten."},
+     L"Bitte über das Symbol im Infobereich beenden und es erneut versuchen."},
     {L"The setup does not contain a program file.", L"Das Setup enthält keine Programmdatei."},
     {L"Could not create the file: ", L"Datei ließ sich nicht anlegen: "},
     {L"Could not write the file: ", L"Datei ließ sich nicht schreiben: "},
@@ -171,11 +171,12 @@ constexpr Entry kEntries[] = {
     {L"Replace ghub-lite %s with the older version %s?",
      L"ghub-lite %s durch die ältere Version %s ersetzen?"},
     {L"Install ghub-lite %s", L"ghub-lite %s installieren"},
-    {L"Target: ", L"Ziel: "},
-    {L"\n\nNo admin rights are needed. A running ghub-lite is closed cleanly beforehand and "
-     L"restarted afterwards. The settings are kept.",
-     L"\n\nEs werden keine Adminrechte gebraucht. Ein laufendes ghub-lite wird vorher sauber "
-     L"beendet und danach neu gestartet. Die Einstellungen bleiben erhalten."},
+    {L"No admin rights are needed. A running ghub-lite is closed cleanly beforehand. The "
+     L"settings are kept.",
+     L"Es werden keine Adminrechte gebraucht. Ein laufendes ghub-lite wird vorher sauber "
+     L"beendet. Die Einstellungen bleiben erhalten."},
+    {L"Target folder", L"Zielordner"},
+    {L"Cancel", L"Abbrechen"},
     {L"Update", L"Aktualisieren"},
     {L"Install", L"Installieren"},
     {L"Reinstall", L"Neu installieren"},
@@ -189,12 +190,31 @@ constexpr Entry kEntries[] = {
     {L"\n• Entry under “Apps & Features”", L"\n• Eintrag unter „Apps & Features“"},
     {L"ghub-lite is installed, but the following could not be set up:",
      L"ghub-lite ist installiert, aber folgendes ließ sich nicht einrichten:"},
-    {L"Remove ghub-lite?\n\n"
-     L"The settings in %APPDATA%\\ghub-lite are kept and will be used again if you reinstall "
+    {L"Remove ghub-lite?", L"ghub-lite entfernen?"},
+    {L"The settings in %APPDATA%\\ghub-lite are kept and will be used again if you reinstall "
      L"it.",
-     L"ghub-lite entfernen?\n\n"
      L"Die Einstellungen in %APPDATA%\\ghub-lite bleiben erhalten und werden bei einer "
      L"erneuten Installation wieder benutzt."},
+    {L"Remove", L"Entfernen"},
+    {L"Version %s", L"Version %s"},
+    {L"Overview", L"Übersicht"},
+    {L"Installation", L"Installation"},
+    {L"Removal", L"Deinstallation"},
+    {L"Finished", L"Fertig"},
+    {L"Installing ghub-lite …", L"ghub-lite wird installiert …"},
+    {L"Removing ghub-lite …", L"ghub-lite wird entfernt …"},
+    {L"Closing a running ghub-lite …", L"Laufendes ghub-lite wird beendet …"},
+    {L"Copying program files …", L"Programmdateien werden kopiert …"},
+    {L"Creating shortcut and entries …", L"Verknüpfung und Einträge werden angelegt …"},
+    {L"Removing shortcut and entries …", L"Verknüpfung und Einträge werden entfernt …"},
+    {L"ghub-lite is ready", L"ghub-lite ist bereit"},
+    {L"You will find it in the Start menu and, while it is running, in the notification area.",
+     L"Du findest es im Startmenü und, solange es läuft, im Infobereich."},
+    {L"Launch ghub-lite now", L"ghub-lite jetzt starten"},
+    {L"Finish", L"Fertigstellen"},
+    {L"That did not work", L"Das hat nicht geklappt"},
+    {L"Try again", L"Erneut versuchen"},
+    {L"Close", L"Schließen"},
     {L"ghub-lite has been removed.", L"ghub-lite wurde entfernt."},
     {L"Could not remove the program folder:\n", L"Der Programmordner ließ sich nicht entfernen:\n"},
 

@@ -9,7 +9,8 @@ steht nur, was beim Arbeiten am Code hilft.
 * **Ein einziges Binary**, keine Abhängigkeit außer System-DLLs. Statische CRT. Wer eine
   Bibliothek hinzufügen will, muss das begründen — `dumpbin /dependents` ist der Prüfstein.
 * **Reines Win32**, kein Framework, kein Direct3D/Direct2D. Die Oberfläche ist GDI plus
-  System-Controls; nur der Schieberegler ist selbst gezeichnet.
+  System-Controls; selbst gezeichnet sind nur der Schieberegler und im Setup Seitenleiste,
+  Fortschrittsbalken und Knopfflächen.
 * **Quellsprache ist Englisch**: Kommentare, Bezeichner, Skripte, Workflow und die Texte im
   Code. Kommentare erklären das *Warum*, nicht das Was.
 * **Sichtbare Texte immer über `tr(L"English text")`** und im selben Zug in jeden Katalog
@@ -39,7 +40,7 @@ build\msvc-release\Release\ghub-lite-setup.exe /quiet
 Installiert pro Benutzer nach `%LOCALAPPDATA%\Programs\ghub-lite` (ohne Adminrechte),
 legt Startmenü-Eintrag und „Apps & Features“-Eintrag an und biegt einen vorhandenen
 Autostart auf den installierten Pfad um. Eine laufende Instanz wird vorher über `IDM_EXIT`
-sauber beendet und danach mit `--tray` neu gestartet. Ohne `/quiet` kommt ein Dialog.
+sauber beendet und danach mit `--tray` neu gestartet. Ohne `/quiet` kommt der Assistent.
 Entfernen: `uninstall.exe /uninstall [/quiet]` im Installationsordner; `settings.ini`
 bleibt. Das Setup trägt die Release-Exe als Ressource in sich (`build/.../payload/`) — ein
 Debug-Build überschreibt diese Nutzlast.
@@ -59,6 +60,10 @@ also auch auf das neu gestartete ghub-lite. Stattdessen `-PassThru` und `WaitFor
 Und `$null` als String-Argument an P/Invoke wird zu `""`: `FindWindowW("GhubLiteMain", $null)`
 findet nichts, als zweiten Parameter `IntPtr` deklarieren und `[IntPtr]::Zero` übergeben.
 
+**DLL-Suche im Setup:** es läuft aus dem Download-Ordner, eine dort liegende `dwmapi.dll`
+würde sonst geladen. `/DEPENDENTLOADFLAG:0x800` in `CMakeLists.txt` und
+`SetDefaultDllDirectories` in `setup.cpp` beschränken die Suche auf System32 — nicht entfernen.
+
 ## Release
 
 Ein gepushter Tag `vX.Y.Z` löst `.github/workflows/build.yml` aus: bauen, Setup samt
@@ -76,7 +81,8 @@ src/hidpp/    Protokoll und Geraeteverwaltung, keine UI-Abhaengigkeit
 src/ui/       Fenster, Panels, Dark Mode
 src/app/      Einstiegspunkt, Einstellungen, Tastenkombinationen senden, ipc.h
 src/i18n/     tr() und je Sprache ein Katalog; Anleitung fuer neue Sprachen in i18n.h
-src/setup/    ghub-lite-setup -- Installer pro Benutzer, bettet ghub-lite.exe ein
+src/setup/    ghub-lite-setup -- Installer pro Benutzer, bettet ghub-lite.exe ein.
+              engine = was getan wird (auch fuer /quiet), wizard = das Fenster
 tools/        hidpp_dump -- Konsolen-Probe, benutzt dieselbe hidpp-Schicht;
               check_translations.ps1
 ```

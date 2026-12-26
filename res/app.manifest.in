@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <assemblyIdentity type="win32" name="ghub-lite" version="@GL_VERSION_FULL@" processorArchitecture="amd64"/>
-  <description>Schlanke Steuerung fuer DPI und Signalrate von Logitech-Maeusen</description>
+  <description>Lean control of DPI and report rate of Logitech mice</description>
 
   <!-- comctl32 v6: without it the standard controls keep the Windows 95 look. -->
   <dependency>
