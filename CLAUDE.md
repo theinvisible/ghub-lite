@@ -99,6 +99,7 @@ Nicht aus Dokumentation, sondern an dieser Hardware erhoben. Referenzausgaben li
 | | |
 |---|---|
 | Maus G502 X PLUS | Empfänger `PID_C53A`, Usage-Page `0xFF00`, Geräteindex 1, Features `0x2201` v2 + `0x8060` v0 |
+| Maus G309 LIGHTSPEED | Empfänger `PID_C547`, Usage-Page `0xFF00`, Geräteindex 1, Features `0x2202` v0 + `0x8061` v0, 6 Tasten |
 | Tastatur G815 | direkt USB `PID_C33F`, Usage-Page **`0xFF43`**, Geräteindex `0xFF`, `0x8010` GKeys v0 mit 5 Tasten |
 
 Usage-Nummern unterscheiden sich je Gerät, **Reportlängen nicht** (7/20/64 Byte). Deshalb
@@ -117,6 +118,10 @@ tauscht (`feat_buttons.cpp`, Tabelle nach modelId `4099`/`C095`). Die Firmware v
 Mapping beim Einschlafen; der Manager prüft es bei jedem Tick. fn4 mit zu kurzer Tabelle
 schaltet Tasten ab (0 = aus) — nie ein leeres Mapping senden.
 
+**G309, `0x2202` und `0x8061`:** `0x2202` fn2(Sensor, Richtung, Seite) spiegelt alle drei Parameter,
+die DPI-Liste beginnt also erst bei `param[3]`. `0x8061`: fn1 = Ratenliste, fn2(Verbindung) = aktuelle
+Rate, fn3 = setzen. fn2 ohne `1` für Funk liefert den Kabelwert, immer 1000 Hz.
+
 **G-Tasten-Meldung:** `11 FF <featIdx> 00 <Maske…>` — Event 0, swId 0, Bit 0 = G1
 aufsteigend, Loslassen als Null-Maske. Voller Zustand bei jeder Änderung.
 
@@ -134,7 +139,7 @@ aufsteigend, Loslassen als Null-Maske. Voller Zustand bei jeder Änderung.
    Werte selbst ein — wer daneben `set_desired` ruft, überschreibt Dinge, die nur der
    Manager kennt (etwa einen erzwungenen Host-Modus).
 5. **Onboard- gegen Host-Modus:** im Onboard-Modus lehnt das Gerät `setReportRate` mit
-   `0x02` ab, DPI geht weiterhin. ghub-lite schaltet nur bei Bedarf um und nimmt es beim
+   `0x02` ab, DPI geht weiterhin — außer bei der G309, die auch DPI ablehnt (`0x05`). ghub-lite schaltet nur bei Bedarf um und nimmt es beim
    Beenden zurück.
 6. **`Stop-Process -Force` umgeht den Aufräumpfad.** Dann bleiben Host-Modus und
    G-Tasten-Software-Modus stehen. Zum Beenden `WM_COMMAND` mit `IDM_SHOW`/`IDM_EXIT`
@@ -171,6 +176,9 @@ wertlos.
 * PowerShell ist DPI-unaware: vor `GetWindowRect`/`PrintWindow` einmal
   `SetThreadDpiAwarenessContext(-4)` aufrufen, sonst wirkt jedes korrekte Layout
   abgeschnitten.
+
+* **Signalrate messen** nur per `WH_MOUSE_LL`: Raw Input an ein Hintergrundfenster drosselt
+  Windows 11 auf 125 Hz, dann sieht jede Rate nach 8 ms aus.
 
 ## Bewusst nicht enthalten
 

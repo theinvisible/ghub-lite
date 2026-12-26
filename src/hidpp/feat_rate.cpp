@@ -32,9 +32,10 @@ bool read_rate_8060(Device& dev, RateCaps* out) {
     return out->valid;
 }
 
+// 0x8061: fn0 getDeviceCapabilities(connection), fn1 getActualReportRateList, fn2
+// getReportRate(connection), fn3 setReportRate for the connection in use.
 bool read_rate_8061(Device& dev, bool wireless, RateCaps* out) {
-    const uint8_t conn = wireless ? 1 : 0;
-    Reply caps = dev.call(kFeatExtReportRate, 0, {conn});
+    Reply caps = dev.call(kFeatExtReportRate, 1);
     if (!caps) return false;
 
     // Bit field over the rate table above; bit n -> kExtRates[n].
@@ -43,6 +44,7 @@ bool read_rate_8061(Device& dev, bool wireless, RateCaps* out) {
         if (bits & (1u << i)) out->rates_hz.push_back(kExtRates[i]);
 
     out->via_feature = kFeatExtReportRate;
+    out->connection  = wireless ? 1 : 0;
     read_rate_current(dev, out);
     out->valid = !out->rates_hz.empty();
     return out->valid;
@@ -77,7 +79,9 @@ bool read_rate(Device& dev, bool wireless, RateCaps* out) {
 
 bool read_rate_current(Device& dev, RateCaps* caps) {
     if (caps->via_feature == kFeatExtReportRate) {
-        Reply cur = dev.call(kFeatExtReportRate, 1);
+        // Without the connection type the G309 answers for the cable: always 1000 Hz, no matter
+        // what is active over the air.
+        Reply cur = dev.call(kFeatExtReportRate, 2, {caps->connection});
         if (!cur || cur.param(0) >= kExtRateCount) return false;
         caps->current_hz = kExtRates[cur.param(0)];
         return true;
@@ -92,7 +96,9 @@ bool read_rate_current(Device& dev, RateCaps* caps) {
     return false;
 }
 
-bool write_rate(Device& dev, const RateCaps& caps, uint16_t hz, std::wstring* error_out) {
+bool write_rate(Device& dev, const RateCaps& caps, uint16_t hz, std::wstring* error_out,
+                bool* refused) {
+    if (refused) *refused = false;
     if (!caps.valid) {
         if (error_out) *error_out = tr(L"device has no adjustable report rate");
         return false;
@@ -110,7 +116,7 @@ bool write_rate(Device& dev, const RateCaps& caps, uint16_t hz, std::wstring* er
             if (error_out) *error_out = tr(L"report rate is not a valid 0x8061 index");
             return false;
         }
-        r = dev.call(kFeatExtReportRate, 2, {static_cast<uint8_t>(idx)});
+        r = dev.call(kFeatExtReportRate, 3, {static_cast<uint8_t>(idx)});
     } else {
         const int ms = 1000 / hz;
         if (ms < 1 || ms > 8) {
@@ -120,6 +126,7 @@ bool write_rate(Device& dev, const RateCaps& caps, uint16_t hz, std::wstring* er
         r = dev.call(kFeatReportRate, 2, {static_cast<uint8_t>(ms)});
     }
     if (!r) {
+        if (refused) *refused = r.status == Status::DeviceError;
         if (error_out) *error_out = describe(r);
         return false;
     }

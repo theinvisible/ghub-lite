@@ -1,8 +1,7 @@
 // DPI: features 0x2201 (AdjustableDpi) and 0x2202 (ExtendedAdjustableDpi).
 //
-// Verified on the G502 X PLUS against 0x2201 v2. The 0x2202 path is implemented from the
-// protocol but has not been cross-checked here for lack of a device -- see the comment in
-// feat_dpi.cpp.
+// Verified on the G502 X PLUS (0x2201 v2) and the G309 LIGHTSPEED (0x2202 v0). Separate Y values
+// and the lift-off distance follow the protocol only: the G309 offers neither.
 #pragma once
 
 #include "hidpp/hidpp_root.h"
@@ -26,6 +25,9 @@ struct DpiCaps {
     uint8_t  sensor_count = 0;
     uint16_t current      = 0;
     uint16_t dflt         = 0;
+    bool     has_y        = false; // 0x2202 only: Y can be set separately
+    bool     has_lod      = false; // 0x2202 only: lift-off distance can be set
+    uint8_t  lod          = 0;     // passed along unchanged when writing
     std::vector<DpiSegment> segments;
 
     uint16_t min() const;
@@ -42,6 +44,8 @@ bool read_dpi(Device& dev, DpiCaps* out);
 // Only re-read the active value, through the feature that read_dpi() found. On failure caps
 // stays unchanged -- a timeout must not wipe the known capabilities.
 bool read_dpi_current(Device& dev, DpiCaps* caps);
-bool write_dpi(Device& dev, const DpiCaps& caps, uint16_t dpi, std::wstring* error_out);
+// refused: the device answered with an error, as opposed to not answering at all.
+bool write_dpi(Device& dev, const DpiCaps& caps, uint16_t dpi, std::wstring* error_out,
+               bool* refused = nullptr);
 
 } // namespace hidpp

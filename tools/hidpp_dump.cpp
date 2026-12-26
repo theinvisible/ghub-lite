@@ -93,18 +93,18 @@ void dump_dpi(Device& dev, const Options& opt) {
         wprintf(L"    -- 0x2202 ExtendedAdjustableDpi --\n");
         print_reply(L"fn0 getSensorCount",           dev.call(kFeatExtAdjustableDpi, 0));
         print_reply(L"fn1 getSensorCapabilities(0)", dev.call(kFeatExtAdjustableDpi, 1, {0}));
-        print_reply(L"fn2 getSensorDpiRanges(0,0)",  dev.call(kFeatExtAdjustableDpi, 2, {0, 0}));
+        print_reply(L"fn2 getSensorDpiRanges(0,0,0)", dev.call(kFeatExtAdjustableDpi, 2, {0, 0, 0}));
+        print_reply(L"fn5 getSensorDpiParameters(0)", dev.call(kFeatExtAdjustableDpi, 5, {0}));
         if (opt.extended) {
             print_reply(L"fn3 getSensorDpiList(0)",      dev.call(kFeatExtAdjustableDpi, 3, {0}));
             print_reply(L"fn4 getSensorLodList(0)",      dev.call(kFeatExtAdjustableDpi, 4, {0}));
-            print_reply(L"fn5 getSensorDpiParameters(0)", dev.call(kFeatExtAdjustableDpi, 5, {0}));
         }
     }
     if (!dev.has(kFeatAdjustableDpi) && !dev.has(kFeatExtAdjustableDpi))
         wprintf(tr(L"    (no DPI feature)\n"));
 }
 
-void dump_rate(Device& dev, const Options& opt) {
+void dump_rate(Device& dev) {
     if (dev.has(kFeatReportRate)) {
         wprintf(L"    -- 0x8060 ReportRate --\n");
         print_reply(L"fn0 getReportRateList", dev.call(kFeatReportRate, 0));
@@ -114,8 +114,9 @@ void dump_rate(Device& dev, const Options& opt) {
         wprintf(L"    -- 0x8061 ExtendedAdjustableReportRate --\n");
         print_reply(L"fn0 getDeviceCapabilities(wired=0)",    dev.call(kFeatExtReportRate, 0, {0}));
         print_reply(L"fn0 getDeviceCapabilities(wireless=1)", dev.call(kFeatExtReportRate, 0, {1}));
-        if (opt.extended)
-            print_reply(L"fn1 getActualReportRate", dev.call(kFeatExtReportRate, 1));
+        print_reply(L"fn1 getActualReportRateList", dev.call(kFeatExtReportRate, 1));
+        print_reply(L"fn2 getReportRate(wired=0)",    dev.call(kFeatExtReportRate, 2, {0}));
+        print_reply(L"fn2 getReportRate(wireless=1)", dev.call(kFeatExtReportRate, 2, {1}));
     }
     if (!dev.has(kFeatReportRate) && !dev.has(kFeatExtReportRate))
         wprintf(tr(L"    (no report rate feature)\n"));
@@ -159,9 +160,13 @@ void apply_sets(Device& dev, const Options& opt) {
         const uint8_t hi = static_cast<uint8_t>((opt.set_dpi >> 8) & 0xFF);
         const uint8_t lo = static_cast<uint8_t>(opt.set_dpi & 0xFF);
         if (dev.has(kFeatExtAdjustableDpi)) {
-            // 0x2202 fn6 setSensorDpiParameters(sensor, dpiX, dpiY, lod) -- dpiY 0 = same as X.
-            print_reply(L"SET 0x2202 fn6 setSensorDpiParameters",
-                        dev.call(kFeatExtAdjustableDpi, 6, {0, hi, lo, 0, 0, 0}));
+            // Through the layer the GUI uses: Y and lift-off distance depend on the device.
+            DpiCaps caps;
+            std::wstring err;
+            const bool ok = read_dpi(dev, &caps) &&
+                            write_dpi(dev, caps, static_cast<uint16_t>(opt.set_dpi), &err);
+            wprintf(L"    %-34s %s\n", L"SET 0x2202 fn6 setSensorDpiParameters",
+                    ok ? L"OK" : (err.empty() ? L"--" : err.c_str()));
         } else if (dev.has(kFeatAdjustableDpi)) {
             print_reply(L"SET 0x2201 fn3 setSensorDpi",
                         dev.call(kFeatAdjustableDpi, 3, {0, hi, lo}));
@@ -195,8 +200,8 @@ void apply_sets(Device& dev, const Options& opt) {
             }
             if (idx < 0)
                 wprintf(tr(L"    --set-rate: %d Hz is not a 0x8061 rate index\n"), opt.set_rate);
-            else print_reply(L"SET 0x8061 fn2 setReportRate",
-                             dev.call(kFeatExtReportRate, 2, {static_cast<uint8_t>(idx)}));
+            else print_reply(L"SET 0x8061 fn3 setReportRate",
+                             dev.call(kFeatExtReportRate, 3, {static_cast<uint8_t>(idx)}));
         } else {
             wprintf(tr(L"    --set-rate: device has no report rate feature\n"));
         }
@@ -205,7 +210,7 @@ void apply_sets(Device& dev, const Options& opt) {
     if (opt.set_dpi > 0 || opt.set_rate > 0) {
         wprintf(tr(L"    -- Read back --\n"));
         dump_dpi(dev, opt);
-        dump_rate(dev, opt);
+        dump_rate(dev);
     }
 }
 
@@ -252,7 +257,7 @@ void probe_endpoint(const HidppEndpoint& ep, const Options& opt) {
         dump_misc(dev, opt);
         dump_gkeys(dev);
         dump_dpi(dev, opt);
-        dump_rate(dev, opt);
+        dump_rate(dev);
         apply_sets(dev, opt);
     }
 }
@@ -375,7 +380,8 @@ int run_onboard_mode_test(int hz, int only_slot) {
             if (only_slot >= 0 && index != static_cast<uint8_t>(only_slot)) continue;
             Device dev(&ch, index);
             if (dev.probe(400) != Device::SlotState::Awake) continue;
-            if (!dev.has(kFeatOnboardProfiles) || !dev.has(kFeatReportRate)) continue;
+            const bool ext = dev.has(kFeatExtReportRate);
+            if (!dev.has(kFeatOnboardProfiles) || (!ext && !dev.has(kFeatReportRate))) continue;
 
             const OnboardMode before = read_onboard_mode(dev);
             wprintf(tr(L"\n%s (0x%02X): mode before = %s\n"),
@@ -390,7 +396,9 @@ int run_onboard_mode_test(int hz, int only_slot) {
             err.clear();
             const bool rate_ok = write_rate(dev, caps, static_cast<uint16_t>(hz), &err);
             wprintf(tr(L"  -> set %d Hz: %s\n"), hz, rate_ok ? L"OK" : err.c_str());
-            print_reply(tr(L"  read back fn1 getReportRate"), dev.call(kFeatReportRate, 1));
+            RateCaps now = caps;
+            wprintf(tr(L"  -> read back: %u Hz\n"),
+                    read_rate_current(dev, &now) ? now.current_hz : 0u);
 
             // Restore the initial state -- a measurement, not an intervention.
             if (caps.valid && caps.current_hz) write_rate(dev, caps, caps.current_hz, nullptr);

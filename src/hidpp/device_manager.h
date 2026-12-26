@@ -67,8 +67,8 @@ struct Desired {
     uint16_t rate_hz      = 0;
     bool     gkeys_active = false;  // keep the G-keys in software mode
 
-    // Force host mode (0x8100). Only set if the device refused a report rate in onboard mode --
-    // there it belongs to the device profile. On exit the manager switches back to onboard so
+    // Force host mode (0x8100). Only set if the device refused a report rate or DPI in
+    // onboard mode -- there they belong to the device profile. On exit the manager switches back to onboard so
     // that the mouse uses its own profile again without ghub-lite.
     bool     host_mode    = false;
 };

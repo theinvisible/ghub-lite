@@ -15,7 +15,8 @@ development machine that was five `lghub.exe` plus `lghub_agent`, tray and updat
 ## Status
 
 Developed and verified against a **Logitech G502 X PLUS** on a POWERPLAY/LIGHTSPEED receiver
-(`VID_046D&PID_C53A`) and a **Logitech G815** via USB (`VID_046D&PID_C33F`).
+(`VID_046D&PID_C53A`), a **Logitech G309 LIGHTSPEED** on its receiver (`VID_046D&PID_C547`) and
+a **Logitech G815** via USB (`VID_046D&PID_C33F`).
 
 | What | How |
 |---|---|
@@ -23,10 +24,10 @@ Developed and verified against a **Logitech G502 X PLUS** on a POWERPLAY/LIGHTSP
 | Read/set report rate | HID++ 2.0 feature `0x8060` v0 — verified |
 | Detect G-keys, software mode | feature `0x8010` v0, 5 keys — verified |
 | G-key press → send combination | verified — bit 0 = G1, ascending to G5 |
-| DPI through `0x2202` | implemented, **not** cross-checked for lack of a device |
-| Report rate through `0x8061` (2k/4k/8k) | implemented, **not** cross-checked for lack of a device |
+| DPI through `0x2202` | v0, G309 — verified; separate Y values and lift-off distance **not** cross-checked |
+| Report rate through `0x8061` | v0, G309 — verified up to 1000 Hz; 2k/4k/8k **not** cross-checked for lack of a device |
 | Battery | `0x1004` UnifiedBattery, otherwise `0x1000` |
-| Onboard/host mode | `0x8100` fn2 to read, fn1 only as a mode change for the report rate — no write to the profile memory |
+| Onboard/host mode | `0x8100` fn2 to read, fn1 only as a mode change for report rate and DPI — no write to the profile memory |
 
 ## Installing
 
@@ -215,19 +216,20 @@ profile memory including backup/restore as a safety net, and it can only do what
 
 Measured on the G502 X PLUS and G815: if the device is in **onboard mode** (`0x8100` fn2 reports
 `01`), it rejects `setReportRate` with HID++ error `0x02` — there the report rate belongs to the
-profile in the device. **The DPI can be set nonetheless.** In **host mode** (`02`) both work.
+profile in the device. **The DPI can be set nonetheless.** The **G309** is stricter and also rejects
+the DPI, with error `0x05`. In **host mode** (`02`) both work on all of them.
 G HUB switches to host mode when it starts, which is why the rate can be changed with G HUB
 running and cannot without it.
 
 ghub-lite solves this itself, but with restraint:
 
-* First the rate is set normally. Only if that **fails and the device is in onboard mode** does
+* First the value is set normally. Only if that **fails and the device is in onboard mode** does
   ghub-lite switch to host mode and try again.
 * If it still does not work, the mode is reverted immediately — no switching without a benefit.
 * A forced host mode ends up as `host_mode=1` in the INI and is re-established at the next start
-  before the rate is set.
+  before the values are set.
 * **On exit ghub-lite switches back to onboard**, so that the device uses its own profile again
-  without the program running. The rate then falls back to the profile value — that is intended
+  without the program running. The rate (on the G309 also the DPI) then falls back to the profile value — that is intended
   and the price for leaving nothing behind.
 
 So `0x8100` fn1 is the only place that writes to this feature, and it is a pure mode change —

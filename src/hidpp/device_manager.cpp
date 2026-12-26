@@ -521,6 +521,38 @@ struct Manager::Impl {
             set_gkey_software_mode(dev, true, nullptr);
     }
 
+    // Runs write(&err, &refused). If the device refuses while in onboard mode, switch to host mode once and
+    // try again -- a pure mode change, not a write to the profile memory. What onboard mode
+    // refuses differs per model: the G502 X PLUS and G815 only the report rate (0x02), the G309
+    // the DPI as well (0x05). Hence try first instead of switching up front. A timeout is no
+    // refusal: a mouse that is just waking up must not end up in host mode because of it.
+    template <typename Write>
+    bool write_or_switch_to_host(Device& dev, DeviceState& st, std::wstring* err, bool* switched,
+                                 Write write) {
+        *switched = false;
+        bool refused = false;
+        if (write(err, &refused)) return true;
+        if (!refused || st.info.onboard != OnboardMode::Onboard) return false;
+
+        std::wstring mode_err;
+        if (!set_onboard_mode(dev, OnboardMode::Host, &mode_err)) {
+            *err += tr(L" — switching to host mode failed: ") + mode_err;
+            return false;
+        }
+        st.info.onboard = OnboardMode::Host;
+        err->clear();
+        if (!write(err, &refused)) {
+            // Switched for nothing -- so switch back as well.
+            set_onboard_mode(dev, OnboardMode::Onboard, nullptr);
+            st.info.onboard = OnboardMode::Onboard;
+            return false;
+        }
+        *switched = true;
+        desired[st.key].host_mode = true;
+        ensure_host_buttons(dev, st);   // otherwise Forward could be dead from now on
+        return true;
+    }
+
     Device* device_for(const DeviceState& st) {
         auto ep_it = endpoints.find(st.endpoint_key);
         if (ep_it == endpoints.end()) return nullptr;
@@ -580,15 +612,23 @@ struct Manager::Impl {
                 if (!st || !dev) { publish(tr(L"Device not reachable."), true, false); break; }
 
                 std::wstring err;
-                if (!write_dpi(*dev, st->dpi, c.value, &err)) {
+                bool switched = false;
+                if (!write_or_switch_to_host(*dev, *st, &err, &switched, [&](std::wstring* e, bool* refused) {
+                        return write_dpi(*dev, st->dpi, c.value, e, refused);
+                    })) {
                     publish(tr(L"Setting the DPI failed: ") + err, true, false);
                     break;
                 }
                 // Only read back the value, see apply_desired().
                 if (!read_dpi_current(*dev, &st->dpi)) st->dpi.current = st->dpi.snap(c.value);
                 desired[c.key].dpi = st->dpi.current;
-                wchar_t msg[80];
-                swprintf(msg, 80, tr(L"Resolution set to %u DPI."), st->dpi.current);
+                wchar_t msg[200];
+                if (switched)
+                    swprintf(msg, 200, tr(L"Resolution set to %u DPI — switched to host mode for "
+                                          L"this, reverted on exit."),
+                             st->dpi.current);
+                else
+                    swprintf(msg, 200, tr(L"Resolution set to %u DPI."), st->dpi.current);
                 publish(msg, false, false);
                 break;
             }
@@ -599,38 +639,12 @@ struct Manager::Impl {
                 if (!st || !dev) { publish(tr(L"Device not reachable."), true, false); break; }
 
                 std::wstring err;
-                bool ok = write_rate(*dev, st->rate, c.value, &err);
                 bool switched = false;
-
-                // Measured on the G502 X PLUS and G815: in onboard mode the report rate
-                // belongs to the profile in the device, and setReportRate is rejected with
-                // 0x02. In host mode it works. So switch once and try again -- this is a pure
-                // mode change, not a write to the profile memory.
-                if (!ok && st->info.onboard == OnboardMode::Onboard) {
-                    std::wstring mode_err;
-                    if (set_onboard_mode(*dev, OnboardMode::Host, &mode_err)) {
-                        st->info.onboard = OnboardMode::Host;
-                        switched = true;
-                        err.clear();
-                        ok = write_rate(*dev, st->rate, c.value, &err);
-                        if (!ok) {
-                            // Switched for nothing -- so switch back as well.
-                            set_onboard_mode(*dev, OnboardMode::Onboard, nullptr);
-                            st->info.onboard = OnboardMode::Onboard;
-                            switched = false;
-                        }
-                    } else {
-                        err += tr(L" — switching to host mode failed: ") + mode_err;
-                    }
-                }
-
-                if (!ok) {
+                if (!write_or_switch_to_host(*dev, *st, &err, &switched, [&](std::wstring* e, bool* refused) {
+                        return write_rate(*dev, st->rate, c.value, e, refused);
+                    })) {
                     publish(tr(L"Setting the report rate failed: ") + err, true, false);
                     break;
-                }
-                if (switched) {
-                    desired[c.key].host_mode = true;
-                    ensure_host_buttons(*dev, *st);   // otherwise Forward would be dead from now on
                 }
                 // Only read back the value, see apply_desired(). write_rate() has checked
                 // supports(), so the fallback is a rate the device offers.

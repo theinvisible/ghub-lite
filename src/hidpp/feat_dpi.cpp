@@ -11,12 +11,14 @@ using i18n::tr;
 
 namespace {
 
-// The DPI list of 0x2201 fn1 is a sequence of u16, terminated by 0x0000.
+// The DPI list of 0x2201 fn1 and 0x2202 fn2 is a sequence of u16, terminated by 0x0000.
 // A value with mask 0xE000 set is not a DPI value but a step size: it sits between the start
-// and the end of a range.
+// and the end of a range. The end can be the start of the next range at the same time.
 //
-// Measured on the G502 X PLUS:
-//   00 | 0064 | E032 | 6400 | 0000   ->  100..25600 in steps of 50
+// Measured:
+//   G502 X PLUS  0064 | E032 | 6400 | 0000                 ->  100..25600 in steps of 50
+//   G309         0064 | E032 | 3200 | E064 | 6400 | 0000   ->  100..12800 in steps of 50,
+//                                                              12800..25600 in steps of 100
 constexpr uint16_t kStepMask = 0xE000;
 
 std::vector<DpiSegment> parse_dpi_list(const uint8_t* p, size_t len) {
@@ -28,19 +30,22 @@ std::vector<DpiSegment> parse_dpi_list(const uint8_t* p, size_t len) {
     }
 
     std::vector<DpiSegment> segs;
-    for (size_t i = 0; i < values.size();) {
-        if (i + 2 < values.size() && (values[i + 1] & kStepMask) == kStepMask) {
+    for (size_t i = 0; i < values.size(); ++i) {
+        const auto is_step = [&](size_t k) {
+            return k < values.size() && (values[k] & kStepMask) == kStepMask;
+        };
+        if (is_step(i)) {
+            // Without a value on both sides it is not a range.
+            if (i == 0 || i + 1 >= values.size() || is_step(i - 1) || is_step(i + 1)) continue;
             DpiSegment s;
-            s.from = values[i];
-            s.step = static_cast<uint16_t>(values[i + 1] & ~kStepMask);
-            s.to   = values[i + 2];
+            s.from = values[i - 1];
+            s.step = static_cast<uint16_t>(values[i] & ~kStepMask);
+            s.to   = values[i + 1];
             if (s.step == 0) s.step = 1;
             if (s.to < s.from) std::swap(s.from, s.to);
             segs.push_back(s);
-            i += 3;
-        } else {
+        } else if (!is_step(i + 1) && (i == 0 || !is_step(i - 1))) {
             segs.push_back(DpiSegment{values[i], values[i], 0});
-            i += 1;
         }
     }
     return segs;
@@ -63,26 +68,39 @@ bool read_dpi_2201(Device& dev, DpiCaps* out) {
     return out->valid;
 }
 
-// 0x2202: implemented from the protocol, cannot be verified on this hardware (the G502 X PLUS
-// reports 0x2201). Provides the ranges through fn2 instead of a flat list.
+// Verified on the G309 LIGHTSPEED (0x2202 v0). Unlike 0x2201 the list comes in pages, and X and
+// Y are separate directions.
 bool read_dpi_2202(Device& dev, DpiCaps* out) {
     Reply count = dev.call(kFeatExtAdjustableDpi, 0);
     if (!count) return false;
     out->sensor_count = count.param(0) ? count.param(0) : 1;
 
-    // fn2 getSensorDpiRanges(sensorIdx, rangeIdx): several calls, until a reply no longer
-    // provides another range.
-    for (uint8_t range_idx = 0; range_idx < 8; ++range_idx) {
-        Reply r = dev.call(kFeatExtAdjustableDpi, 2, {0, range_idx});
-        if (!r) break;
-        // param[0]=sensorIdx, param[1]=rangeIdx, from param[2] on the same u16 encoding.
-        auto segs = parse_dpi_list(r.params() + 2, r.param_len() - 2);
-        if (segs.empty()) break;
-        out->segments.insert(out->segments.end(), segs.begin(), segs.end());
+    // fn1 getSensorCapabilities: param[2] bit 0 = Y can be set separately, bit 1 = lift-off
+    // distance can be set.
+    Reply caps = dev.call(kFeatExtAdjustableDpi, 1, {0});
+    if (!caps) return false;
+    out->has_y   = (caps.param(2) & 0x01) != 0;
+    out->has_lod = (caps.param(2) & 0x02) != 0;
+
+    // fn2 getSensorDpiRanges(sensorIdx, direction, page). The reply mirrors all three, so the
+    // list starts at param[3]. That leaves an odd 13 bytes per page: a u16 can straddle two
+    // pages, hence collect the bytes first and parse afterwards.
+    constexpr size_t kHeader = 3;
+    std::vector<uint8_t> bytes;
+    bool terminated = false;
+    for (uint8_t page = 0; page < 8 && !terminated; ++page) {
+        Reply r = dev.call(kFeatExtAdjustableDpi, 2, {0, 0, page});
+        // Half a list must not pass for the whole one -- the next tick tries again.
+        if (!r || r.param_len() <= kHeader) return false;
+        bytes.insert(bytes.end(), r.params() + kHeader, r.params() + r.param_len());
+        for (size_t i = 0; i + 1 < bytes.size() && !terminated; i += 2)
+            terminated = bytes[i] == 0 && bytes[i + 1] == 0;
     }
+    out->segments = parse_dpi_list(bytes.data(), bytes.size());
 
     out->via_feature = kFeatExtAdjustableDpi;
-    read_dpi_current(dev, out);
+    if (!read_dpi_current(dev, out)) return false;
+
     out->valid = !out->segments.empty();
     return out->valid;
 }
@@ -161,8 +179,9 @@ bool read_dpi(Device& dev, DpiCaps* out) {
 }
 
 bool read_dpi_current(Device& dev, DpiCaps* caps) {
-    // 0x2201 fn2 getSensorDpi and 0x2202 fn5 getSensorDpiParameters reply with the same layout:
-    // param[0]=sensorIdx, then the current value and the default value as u16.
+    // 0x2201 fn2 getSensorDpi and 0x2202 fn5 getSensorDpiParameters start with the same layout:
+    // param[0]=sensorIdx, then the current value and the default value as u16. 0x2202 continues
+    // with the same pair for Y and the lift-off distance.
     Reply cur;
     if (caps->via_feature == kFeatExtAdjustableDpi)
         cur = dev.call(kFeatExtAdjustableDpi, 5, {0});
@@ -172,10 +191,13 @@ bool read_dpi_current(Device& dev, DpiCaps* caps) {
 
     caps->current = cur.param_u16(1);
     caps->dflt    = cur.param_u16(3);
+    if (caps->via_feature == kFeatExtAdjustableDpi) caps->lod = cur.param(9);
     return true;
 }
 
-bool write_dpi(Device& dev, const DpiCaps& caps, uint16_t dpi, std::wstring* error_out) {
+bool write_dpi(Device& dev, const DpiCaps& caps, uint16_t dpi, std::wstring* error_out,
+               bool* refused) {
+    if (refused) *refused = false;
     if (!caps.valid) {
         if (error_out) *error_out = tr(L"device has no adjustable resolution");
         return false;
@@ -186,12 +208,17 @@ bool write_dpi(Device& dev, const DpiCaps& caps, uint16_t dpi, std::wstring* err
 
     Reply r;
     if (caps.via_feature == kFeatExtAdjustableDpi) {
-        // fn6 setSensorDpiParameters(sensor, dpiX, dpiY, lod); dpiY = dpiX, lod unchanged.
-        r = dev.call(kFeatExtAdjustableDpi, 6, {0, hi, lo, hi, lo, 0});
+        // fn6 setSensorDpiParameters(sensor, dpiX, dpiY, lod). What the device cannot set stays
+        // 0. The lift-off distance has to go along unchanged: 0 is not "keep" but "low".
+        const uint8_t y_hi = caps.has_y ? hi : uint8_t{0};
+        const uint8_t y_lo = caps.has_y ? lo : uint8_t{0};
+        const uint8_t lod  = caps.has_lod ? caps.lod : uint8_t{0};
+        r = dev.call(kFeatExtAdjustableDpi, 6, {0, hi, lo, y_hi, y_lo, lod});
     } else {
         r = dev.call(kFeatAdjustableDpi, 3, {0, hi, lo});
     }
     if (!r) {
+        if (refused) *refused = r.status == Status::DeviceError;
         if (error_out) *error_out = describe(r);
         return false;
     }
