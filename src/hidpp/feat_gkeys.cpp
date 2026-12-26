@@ -30,17 +30,17 @@ bool set_gkey_software_mode(Device& dev, bool on, std::wstring* error_out) {
 
 bool decode_gkey_event(const uint8_t* data, size_t len, uint8_t dev_index,
                        uint8_t feature_index, uint16_t* mask_out) {
-    // 11 | devIdx | featIdx | eventId<<4 | swId | Nutzdaten...
-    // Unaufgeforderte Meldungen tragen swId 0; nur so lassen sie sich sicher von den
-    // Antworten auf eigene Anfragen (swId 2..15) unterscheiden.
+    // 11 | devIdx | featIdx | eventId<<4 | swId | payload...
+    // Unsolicited reports carry swId 0; only that makes it possible to tell them reliably from
+    // replies to our own requests (swId 2..15).
     if (len < 6) return false;
     if (data[1] != dev_index) return false;
     if (data[2] != feature_index) return false;
-    if (data[3] != 0x00) return false;   // Event 0, swId 0
+    if (data[3] != 0x00) return false;   // event 0, swId 0
 
-    // Bitmaske der gerade gedrueckten Tasten, Bit 0 = G1. Die Tastatur schickt bei jeder
-    // Aenderung den vollstaendigen Zustand, nicht einzelne Ereignisse -- Loslassen ist
-    // also die Meldung mit geloeschtem Bit.
+    // Bit mask of the keys currently held down, bit 0 = G1. The keyboard sends the complete state
+    // on every change, not individual events -- so a release is the report with the bit
+    // cleared.
     *mask_out = static_cast<uint16_t>(data[4] | (data[5] << 8));
     return true;
 }

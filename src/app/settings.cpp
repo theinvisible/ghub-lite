@@ -64,7 +64,7 @@ bool write_autostart(bool on, const std::wstring& exe) {
 
     LSTATUS st;
     if (on) {
-        // Mit --tray starten: beim Anmelden soll nur das Infobereich-Symbol erscheinen.
+        // Start with --tray: at logon only the notification area icon should appear.
         const std::wstring cmd = L"\"" + exe + L"\" --tray";
         st = RegSetValueExW(key, kRunValue, 0, REG_SZ,
                             reinterpret_cast<const BYTE*>(cmd.c_str()),
@@ -89,8 +89,8 @@ void Settings::load() {
                              buf, 128, path_.c_str());
     if (auto p = parse_presets(buf); !p.empty()) presets_ = p;
 
-    // Die Wahrheit ueber den Autostart steht in der Registry, nicht in der INI --
-    // der Benutzer koennte den Eintrag ausserhalb entfernt haben.
+    // The truth about autostart is in the registry, not in the INI -- the user might have
+    // removed the entry elsewhere.
     autostart_ = read_autostart();
 }
 
@@ -143,8 +143,8 @@ void Settings::set_device(const std::wstring& key, DeviceSettings s) {
     for (size_t i = 0; i < s.gkeys.size() && i < kMaxGKeys; ++i) {
         wchar_t name[16];
         swprintf(name, 16, L"gkey%zu", i + 1);
-        // Leere Belegung als leeren Wert schreiben, nicht weglassen -- sonst bliebe eine
-        // frueher gesetzte Kombination beim naechsten Laden stehen.
+        // Write an empty assignment as an empty value, do not omit it -- otherwise a previously
+        // set combination would still be there on the next load.
         WritePrivateProfileStringW(section.c_str(), name,
                                    s.gkeys[i].empty() ? nullptr : s.gkeys[i].c_str(),
                                    path_.c_str());

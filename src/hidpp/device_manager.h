@@ -1,9 +1,8 @@
-// Geraeteverwaltung auf einem eigenen Thread.
+// Device management on a thread of its own.
 //
-// Die UI besitzt keine Geraete-Handles und ruft nie blockierend: ein schlafendes Funkgeraet
-// laeuft in den Timeout, und das darf das Fenster nicht einfrieren. Kommandos gehen ueber
-// eine Queue hinein, Ergebnisse kommen als Schnappschuss zurueck, angekuendigt per
-// PostMessage.
+// The UI owns no device handles and never makes a blocking call: a sleeping wireless device
+// runs into the timeout, and that must not freeze the window. Commands go in through a queue,
+// results come back as a snapshot, announced via PostMessage.
 #pragma once
 
 #include "hidpp/feat_buttons.h"
@@ -22,13 +21,13 @@ namespace hidpp {
 
 enum class DeviceKind : uint8_t { Unknown, Mouse, Keyboard };
 
-// Ein gefundenes Geraet mit den Faehigkeiten, die es tatsaechlich meldet. Welche Bloecke
-// gueltig sind, entscheidet das Geraet -- eine Maus hat kein gkeys, eine Tastatur kein dpi.
+// A device that was found, with the capabilities it actually reports. Which blocks are valid
+// is up to the device -- a mouse has no gkeys, a keyboard has no dpi.
 struct DeviceState {
-    std::wstring key;              // Unit-ID als Hex, Schluessel fuer Einstellungen
-    std::wstring endpoint_key;     // Instanz-ID des USB-Interfaces
-    uint8_t  index     = 0;        // HID++-Geraeteindex
-    bool     wireless  = false;    // haengt an einem Empfaenger
+    std::wstring key;              // unit ID as hex, key for the settings
+    std::wstring endpoint_key;     // instance ID of the USB interface
+    uint8_t  index     = 0;        // HID++ device index
+    bool     wireless  = false;    // attached to a receiver
     bool     connected = false;
     DeviceKind kind    = DeviceKind::Unknown;
     DeviceInfo info;
@@ -36,21 +35,21 @@ struct DeviceState {
     RateCaps rate;
     GKeyCaps gkeys;
 
-    // true, wenn ghub-lite selbst den Host-Modus gesetzt hat. Die Oberflaeche schreibt das
-    // in die Einstellungen, damit es einen Neustart uebersteht.
+    // true if ghub-lite itself has set host mode. The UI writes this to the settings so that it
+    // survives a restart.
     bool host_mode_forced = false;
 
-    // false, wenn beim einmaligen Auslesen etwas nicht geklappt hat. Ein gerade
-    // aufgewachtes Funkgeraet laesst schon mal eine Abfrage aus dem ersten Block ins
-    // Leere laufen; dann fehlt dauerhaft eine Faehigkeit, weil der guenstige Tick sie
-    // nicht noch einmal liest. Der Manager wiederholt das Lesen, solange das hier false
-    // ist -- sonst bliebe z.B. die Ratenliste fuer immer leer.
+    // false if something went wrong during the one-time readout. A wireless device that has just
+    // woken up may let a query from the first block go unanswered; a capability is then missing
+    // for good, because the cheap tick does not read it again. The manager repeats the readout
+    // as long as this is false -- otherwise the rate list, for example, would stay empty
+    // forever.
     bool details_complete = false;
 };
 
 struct Snapshot {
     std::vector<DeviceState> devices;
-    std::wstring status;           // letzte Meldung fuer die Statuszeile
+    std::wstring status;           // last message for the status line
     bool status_is_error = false;
     bool ghub_running = false;
     bool busy = false;
@@ -58,20 +57,19 @@ struct Snapshot {
     const DeviceState* find(const std::wstring& key) const;
 };
 
-// Wunschzustand, der nach Reconnect oder Programmstart erneut hergestellt wird.
+// Desired state that is re-established after a reconnect or program start.
 struct Desired {
-    uint16_t dpi          = 0;      // 0 = nicht erzwingen
+    uint16_t dpi          = 0;      // 0 = do not enforce
     uint16_t rate_hz      = 0;
-    bool     gkeys_active = false;  // G-Tasten im Software-Modus halten
+    bool     gkeys_active = false;  // keep the G-keys in software mode
 
-    // Host-Modus (0x8100) erzwingen. Wird nur gesetzt, wenn das Geraet eine Signalrate
-    // im Onboard-Modus verweigert hat -- dort gehoert sie dem Geraeteprofil. Beim Beenden
-    // schaltet der Manager zurueck auf Onboard, damit die Maus ohne ghub-lite wieder ihr
-    // eigenes Profil benutzt.
+    // Force host mode (0x8100). Only set if the device refused a report rate in onboard mode --
+    // there it belongs to the device profile. On exit the manager switches back to onboard so
+    // that the mouse uses its own profile again without ghub-lite.
     bool     host_mode    = false;
 };
 
-// Laufen gerade G-HUB-Prozesse? Die konkurrieren um denselben HID++-Kanal.
+// Are G HUB processes running right now? They compete for the same HID++ channel.
 bool ghub_processes_running();
 
 class Manager {
@@ -81,14 +79,14 @@ public:
     Manager(const Manager&) = delete;
     Manager& operator=(const Manager&) = delete;
 
-    // notify_msg wird nach jeder Aenderung an notify_hwnd gepostet (ohne Nutzdaten --
-    // der Empfaenger holt sich snapshot()).
+    // notify_msg is posted to notify_hwnd after every change (without payload -- the receiver
+    // fetches snapshot() itself).
     //
-    // gkey_msg meldet einen G-Tastendruck, und zwar sofort, nicht ueber den Schnappschuss:
-    //     wParam = MAKEWPARAM(taste 1..n, gedrueckt 0/1)
-    //     lParam = Unit-ID des Geraets
-    // Ausgefuehrt wird die Aktion bewusst auf dem UI-Thread: dort liegt die Belegungs-
-    // tabelle, und PostMessage kostet im Leerlauf weit unter einer Millisekunde.
+    // gkey_msg reports a G-key press, immediately rather than through the snapshot:
+    //     wParam = MAKEWPARAM(key 1..n, pressed 0/1)
+    //     lParam = unit ID of the device
+    // The action is deliberately executed on the UI thread: that is where the assignment table
+    // lives, and PostMessage costs far less than a millisecond when idle.
     void start(void* notify_hwnd, unsigned notify_msg, unsigned gkey_msg);
     void stop();
 

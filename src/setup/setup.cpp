@@ -1,15 +1,15 @@
-// ghub-lite-setup -- Installer pro Benutzer.
+// ghub-lite-setup -- per-user installer.
 //
-// Installiert nach %LOCALAPPDATA%\Programs\ghub-lite, legt einen Startmenue-Eintrag und einen
-// Eintrag unter "Apps & Features" an. Alles unter HKCU und im Benutzerprofil, deshalb ohne
-// Adminrechte -- passend zu ghub-lite selbst, das ebenfalls asInvoker laeuft.
+// Installs to %LOCALAPPDATA%\Programs\ghub-lite, creates a Start menu entry and an entry under
+// "Apps & Features". Everything under HKCU and in the user profile, hence without admin
+// rights -- in line with ghub-lite itself, which also runs asInvoker.
 //
-//   ghub-lite-setup.exe              mit Nachfrage installieren bzw. aktualisieren
-//   ghub-lite-setup.exe /quiet       ohne Nachfrage (nach jedem Build)
+//   ghub-lite-setup.exe              install or update after asking
+//   ghub-lite-setup.exe /quiet       without asking (after every build)
 //   uninstall.exe /uninstall [/quiet]
 //
-// Eine laufende Instanz wird vorher ueber ihren Beenden-Befehl geschlossen, nie hart: nur so
-// stellt sie die Geraete zurueck (Onboard-Modus, G-Tasten). Siehe CLAUDE.md, Falle 6.
+// A running instance is closed through its exit command beforehand, never forcibly: only then
+// does it reset the devices (onboard mode, G-keys). See CLAUDE.md, pitfall 6.
 
 #include "app/ipc.h"
 #include "app/settings.h"
@@ -35,7 +35,7 @@ constexpr wchar_t kUninstallExe[] = L"uninstall.exe";
 constexpr wchar_t kShortcut[]     = L"ghub-lite.lnk";
 constexpr wchar_t kDirSuffix[]    = L"\\Programs\\ghub-lite";
 
-// Ausgang fuer Skripte: 0 = erledigt, 1 = abgebrochen, 2 = Fehler.
+// Exit code for scripts: 0 = done, 1 = cancelled, 2 = error.
 constexpr int kExitOk = 0, kExitCancel = 1, kExitError = 2;
 
 std::wstring known_folder(REFKNOWNFOLDERID id) {
@@ -46,8 +46,8 @@ std::wstring known_folder(REFKNOWNFOLDERID id) {
     return out;
 }
 
-// Immer neu gebildet, nie aus der Registry gelesen: der Deinstaller loescht dieses
-// Verzeichnis rekursiv, ein untergeschobener Pfad waere fatal.
+// Always built afresh, never read from the registry: the uninstaller deletes this directory
+// recursively, a planted path would be fatal.
 std::wstring install_dir() {
     const std::wstring base = known_folder(FOLDERID_LocalAppData);
     return base.empty() ? std::wstring() : base + kDirSuffix;
@@ -76,14 +76,14 @@ void show_error(const std::wstring& text) {
 bool has_flag(int argc, wchar_t** argv, const wchar_t* name) {
     for (int i = 1; i < argc; ++i) {
         const wchar_t* a = argv[i];
-        while (*a == L'/' || *a == L'-') ++a;   // /quiet, -quiet und --quiet gleich behandeln
+        while (*a == L'/' || *a == L'-') ++a;   // treat /quiet, -quiet and --quiet alike
         if (_wcsicmp(a, name) == 0) return true;
     }
     return false;
 }
 
 // ---------------------------------------------------------------------------
-// Laufende Instanz
+// Running instance
 // ---------------------------------------------------------------------------
 
 enum class CloseResult { NotRunning, Closed, Timeout };
@@ -98,8 +98,8 @@ CloseResult close_running_instance() {
 
     PostMessageW(wnd, WM_COMMAND, app::kCmdExit, 0);
 
-    // Auf den Prozess warten, nicht aufs Fenster: das Fenster ist weg, bevor der Aufraeumpfad
-    // die Geraete zurueckgestellt und die Exe freigegeben hat.
+    // Wait for the process, not for the window: the window is gone before the cleanup path has
+    // reset the devices and released the exe.
     if (proc) {
         const DWORD w = WaitForSingleObject(proc, 15000);
         CloseHandle(proc);
@@ -124,7 +124,7 @@ void launch(const std::wstring& exe, const std::wstring& dir, bool tray) {
 }
 
 // ---------------------------------------------------------------------------
-// Installieren
+// Install
 // ---------------------------------------------------------------------------
 
 bool write_payload(const std::wstring& target, std::wstring* err) {
@@ -137,8 +137,8 @@ bool write_payload(const std::wstring& target, std::wstring* err) {
         return false;
     }
 
-    // Erst daneben schreiben, dann ersetzen: ein abgebrochener Schreibvorgang hinterlaesst
-    // so keine halbe ghub-lite.exe.
+    // Write next to it first, then replace: that way an interrupted write does not leave half a
+    // ghub-lite.exe behind.
     const std::wstring tmp = target + L".new";
     HANDLE f = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
                            FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -220,7 +220,7 @@ bool write_uninstall_entry(const std::wstring& dir) {
     return ok;
 }
 
-// Rueckgabe false = abgebrochen. autostart ist Ein- und Ausgabe (Haken im Dialog).
+// Returns false = cancelled. autostart is input and output (check box in the dialog).
 bool ask_install(const std::wstring& dir, bool update, bool* autostart) {
     const std::wstring instruction = std::wstring(update ? L"ghub-lite aktualisieren auf " : L"ghub-lite ")
                                      + kVersion + (update ? L"" : L" installieren");
@@ -258,8 +258,8 @@ int install(bool quiet) {
     const std::wstring app = dir + L"\\" + kAppExe;
     const bool update = GetFileAttributesW(app.c_str()) != INVALID_FILE_ATTRIBUTES;
 
-    // Im stillen Modus bleibt der Autostart, wie er ist -- er wird nur auf den installierten
-    // Pfad umgebogen. Heute zeigt er sonst womoeglich noch ins Build-Verzeichnis.
+    // In quiet mode autostart stays as it is -- it is merely redirected to the installed path.
+    // Otherwise it might still point to the build directory today.
     bool autostart = app::read_autostart();
     if (!quiet && !ask_install(dir, update, &autostart)) return kExitCancel;
 
@@ -275,8 +275,8 @@ int install(bool quiet) {
     std::wstring err;
     if (!write_payload(app, &err)) { show_error(err); return kExitError; }
 
-    // Sich selbst als Deinstaller danebenlegen. Laeuft das Setup schon von dort (Neuinstallation
-    // aus uninstall.exe heraus), gibt es nichts zu kopieren.
+    // Put ourselves next to it as the uninstaller. If the setup is already running from there
+    // (reinstalling out of uninstall.exe), there is nothing to copy.
     const std::wstring self = app::exe_path();
     const std::wstring uninstaller = dir + L"\\" + kUninstallExe;
     if (_wcsicmp(self.c_str(), uninstaller.c_str()) != 0 &&
@@ -285,7 +285,7 @@ int install(bool quiet) {
         return kExitError;
     }
 
-    // Die folgenden Schritte sind Komfort: scheitern sie, ist ghub-lite trotzdem benutzbar.
+    // The following steps are convenience: if they fail, ghub-lite is still usable.
     std::wstring warnings;
     const std::wstring lnk = shortcut_path();
     if (lnk.empty() || !create_shortcut(lnk, app, dir)) warnings += L"\n• Startmenü-Eintrag";
@@ -294,22 +294,22 @@ int install(bool quiet) {
     if (!warnings.empty())
         show_error(L"ghub-lite ist installiert, aber folgendes ließ sich nicht einrichten:" + warnings);
 
-    // Interaktiv mit Fenster als sichtbare Bestaetigung; still nur, wenn vorher eines lief --
-    // dann so, wie es beim Anmelden gestartet wird.
+    // Interactively with a window as visible confirmation; quietly only if one was running
+    // before -- and then the way it is started at logon.
     if (!quiet) launch(app, dir, false);
     else if (closed == CloseResult::Closed) launch(app, dir, true);
     return kExitOk;
 }
 
 // ---------------------------------------------------------------------------
-// Deinstallieren
+// Uninstall
 // ---------------------------------------------------------------------------
 
-// Die laufende uninstall.exe kann sich nicht selbst loeschen. Ein verstecktes cmd wartet
-// kurz, bis dieser Prozess beendet ist, und raeumt dann den Ordner weg.
+// The running uninstall.exe cannot delete itself. A hidden cmd waits briefly until this
+// process has ended and then clears the folder away.
 bool schedule_dir_removal(const std::wstring& dir) {
-    // Letzte Sicherung vor rmdir /s: nur genau unser Ordner, und nichts, was die
-    // Kommandozeile aufbrechen koennte.
+    // Last safeguard before rmdir /s: only exactly our folder, and nothing that could break open
+    // the command line.
     const size_t suffix_len = wcslen(kDirSuffix);
     if (dir.size() <= suffix_len ||
         _wcsicmp(dir.c_str() + dir.size() - suffix_len, kDirSuffix) != 0 ||
@@ -325,7 +325,7 @@ bool schedule_dir_removal(const std::wstring& dir) {
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
-    // Arbeitsverzeichnis bewusst ausserhalb des Ordners, sonst haelt cmd ihn selbst fest.
+    // Working directory deliberately outside the folder, otherwise cmd itself keeps it in use.
     if (!CreateProcessW(cmd_exe.c_str(), cmdline.data(), nullptr, nullptr, FALSE,
                         CREATE_NO_WINDOW, nullptr, sys, &si, &pi)) {
         return false;
@@ -353,8 +353,8 @@ int uninstall(bool quiet) {
     if (const std::wstring lnk = shortcut_path(); !lnk.empty()) DeleteFileW(lnk.c_str());
     RegDeleteKeyW(HKEY_CURRENT_USER, kUninstallKey);
 
-    // Die Abschlussmeldung vor dem Aufraeumen zeigen: solange sie offen ist, laeuft diese
-    // Exe noch aus dem Ordner, und rmdir kaeme nicht an ihr vorbei.
+    // Show the final message before cleaning up: as long as it is open, this exe is still running
+    // from the folder, and rmdir would not get past it.
     if (!quiet) MessageBoxW(nullptr, L"ghub-lite wurde entfernt.", kTitle, MB_ICONINFORMATION | MB_OK);
 
     if (GetFileAttributesW(dir.c_str()) != INVALID_FILE_ATTRIBUTES && !schedule_dir_removal(dir)) {
@@ -373,7 +373,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     const bool remove = argv && has_flag(argc, argv, L"uninstall");
     if (argv) LocalFree(argv);
 
-    // Fuer IShellLink; der TaskDialog kommt ohne aus.
+    // For IShellLink; the TaskDialog does without.
     const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     const int rc = remove ? uninstall(quiet) : install(quiet);
     if (SUCCEEDED(com)) CoUninitialize();

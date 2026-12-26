@@ -8,8 +8,8 @@
 namespace ui {
 namespace {
 
-// Ab Win10 1903 ist das Attribut 20; davor lag dasselbe auf 19. Beides zu setzen kostet
-// nichts -- ein unbekanntes Attribut quittiert DWM einfach mit einem Fehlercode.
+// Since Win10 1903 the attribute is 20; before that the same one was 19. Setting both costs
+// nothing -- DWM simply answers an unknown attribute with an error code.
 constexpr DWORD kDwmDarkMode      = 20;
 constexpr DWORD kDwmDarkModeOld   = 19;
 
@@ -92,8 +92,8 @@ bool is_color_scheme_change(LPARAM lparam) {
 }
 
 void Theme::init_process() {
-    // Die Ordinals sind undokumentiert. Fehlt einer, laeuft alles weiter -- dann bleiben
-    // nur Menues und Scrollbalken hell.
+    // The ordinals are undocumented. If one is missing, everything keeps working -- then only
+    // menus and scroll bars stay light.
     HMODULE ux = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!ux) return;
 

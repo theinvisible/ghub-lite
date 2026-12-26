@@ -3,7 +3,7 @@
   <assemblyIdentity type="win32" name="ghub-lite-setup" version="@GL_VERSION_FULL@" processorArchitecture="amd64"/>
   <description>Installer fuer ghub-lite (pro Benutzer, ohne Adminrechte)</description>
 
-  <!-- comctl32 v6: ohne das bleiben die Standard-Controls im Windows-95-Look. -->
+  <!-- comctl32 v6: without it the standard controls keep the Windows 95 look. -->
   <dependency>
     <dependentAssembly>
       <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0"
@@ -11,7 +11,7 @@
     </dependentAssembly>
   </dependency>
 
-  <!-- Installiert wird pro Benutzer nach %LOCALAPPDATA%, dafuer braucht es keine Adminrechte. -->
+  <!-- Installs per user to %LOCALAPPDATA%, which needs no admin rights. -->
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>

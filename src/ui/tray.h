@@ -1,5 +1,5 @@
-// Symbol im Infobereich. Haelt nur das Symbol selbst -- das Kontextmenue baut das
-// Hauptfenster, weil dort die Geraeteliste und die Schnellwahlwerte liegen.
+// Icon in the notification area. Only holds the icon itself -- the context menu is built by the
+// main window, because that is where the device list and the preset values live.
 #pragma once
 
 #include <windows.h>
@@ -15,14 +15,14 @@ public:
 
     bool add(HWND owner, UINT callback_msg, HICON icon, const std::wstring& tip);
 
-    // Symbol mit den Daten aus add() neu anlegen: nach einem Neustart des Explorers
-    // (TaskbarCreated) oder wenn add() beim Anmelden zu frueh kam.
+    // Re-add the icon with the data from add(): after a restart of Explorer (TaskbarCreated) or
+    // if add() came too early at logon.
     bool restore();
     void set_tip(const std::wstring& tip);
     void remove();
     bool visible() const { return added_; }
 
-    // Balloon-Hinweis, z.B. beim Wegminimieren.
+    // Balloon notification, e.g. when minimising to the tray.
     void notify(const std::wstring& title, const std::wstring& text);
 
 private:

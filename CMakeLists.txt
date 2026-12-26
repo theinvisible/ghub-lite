@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
-# Die einzige Stelle mit der Versionsnummer. Ressourcen, Manifeste und Code lesen sie aus
-# dem erzeugten version.h bzw. den erzeugten Manifesten unten.
+# The only place with the version number. Resources, manifests and code read it from the
+# generated version.h and the generated manifests below.
 project(ghub-lite VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -10,43 +10,43 @@ set(BUILD_SHARED_LIBS OFF)
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
 if(NOT WIN32)
-    message(FATAL_ERROR "ghub-lite ist reines Win32 (HID++ ueber den Windows-HID-Stack).")
+    message(FATAL_ERROR "ghub-lite is pure Win32 (HID++ through the Windows HID stack).")
 endif()
 
 if(MSVC)
-    # Statische CRT: die Exe soll ohne installiertes VC++-Redistributable laufen. Nebenbei
-    # spart das zwei geladene DLLs und damit Working Set.
+    # Static CRT: the exe should run without the VC++ redistributable installed. As a side
+    # effect this saves two loaded DLLs and thus working set.
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     add_compile_options(/utf-8 /MP)
     add_compile_definitions(_CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 
-    # /GR-  kein RTTI -- im Projekt gibt es weder dynamic_cast noch typeid.
-    # /Gy   jede Funktion in ein eigenes COMDAT; erst damit kann der Linker unten
-    #       ungenutzte entfernen (/OPT:REF) und identische zusammenlegen (/OPT:ICF).
-    # /Zc:threadSafeInit-  spart die Sperren um funktionslokale Statics; wir haben keine.
+    # /GR-  no RTTI -- the project uses neither dynamic_cast nor typeid.
+    # /Gy   every function in a COMDAT of its own; only then can the linker below remove
+    #       unused ones (/OPT:REF) and fold identical ones (/OPT:ICF).
+    # /Zc:threadSafeInit-  saves the locks around function-local statics; we have none.
     add_compile_options(/GR- /Gy /Zc:threadSafeInit-)
     add_link_options($<$<NOT:$<CONFIG:Debug>>:/OPT:REF>
                      $<$<NOT:$<CONFIG:Debug>>:/OPT:ICF>)
 
-    # Bewusst NICHT gesetzt:
-    #   /GS-     spart wenige KB, aber wir werten Bytes aus, die vom Geraet kommen.
-    #   /EHs-c-  die STL wirft (bad_alloc, std::thread) -- auch ohne eigenes throw.
-    #   /Os      waere eine Messung wert, ist aber ohne Messgrund keine Voreinstellung.
+    # Deliberately NOT set:
+    #   /GS-     saves a few KB, but we evaluate bytes that come from the device.
+    #   /EHs-c-  the STL throws (bad_alloc, std::thread) -- even without a throw of our own.
+    #   /Os      would be worth measuring, but is no default without a reason to measure.
 endif()
 
-# Modulübergreifende Optimierung (/GL + /LTCG) nur im Release: sie kostet Buildzeit und
-# bringt beim Entwickeln nichts.
+# Whole-program optimisation (/GL + /LTCG) only in release: it costs build time and gains
+# nothing during development.
 include(CheckIPOSupported)
 check_ipo_supported(RESULT gl_ipo_ok OUTPUT gl_ipo_reason)
 if(gl_ipo_ok)
     set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
 else()
-    message(STATUS "ghub-lite: ohne LTCG -- ${gl_ipo_reason}")
+    message(STATUS "ghub-lite: without LTCG -- ${gl_ipo_reason}")
 endif()
 
-# Versionsnummer in Code, VERSIONINFO und Manifest. Der Ressourcen-Compiler sucht Dateien
-# auch ueber die Include-Pfade -- so finden die .rc das erzeugte version.h und Manifest.
-# Windows erwartet in VERSIONINFO und Manifest vier Stellen.
+# Version number in code, VERSIONINFO and manifest. The resource compiler also searches the
+# include paths for files -- that is how the .rc files find the generated version.h and
+# manifest. Windows expects four components in VERSIONINFO and the manifest.
 set(GL_GEN_DIR ${CMAKE_BINARY_DIR}/generated)
 set(GL_VERSION_FULL ${PROJECT_VERSION}.0)
 configure_file(res/version.h.in      ${GL_GEN_DIR}/version.h      @ONLY)
@@ -62,8 +62,8 @@ function(gl_set_warnings target)
 endfunction()
 
 # ---------------------------------------------------------------------------
-# ghub_hidpp: HID-Enumeration + HID++-2.0-Transport + Features.
-# Keine UI-Abhaengigkeit, damit die Konsolen-Probe dieselbe Codebasis benutzt.
+# ghub_hidpp: HID enumeration + HID++ 2.0 transport + features.
+# No UI dependency, so that the console probe uses the same code base.
 # ---------------------------------------------------------------------------
 add_library(ghub_hidpp STATIC
     src/hidpp/hid_enum.cpp
@@ -81,7 +81,7 @@ target_link_libraries(ghub_hidpp PUBLIC setupapi hid cfgmgr32)
 gl_set_warnings(ghub_hidpp)
 
 # ---------------------------------------------------------------------------
-# hidpp_dump: Konsolen-Probe. Erzeugt die Referenzdaten in docs/devlog/.
+# hidpp_dump: console probe. Produces the reference data in docs/devlog/.
 # ---------------------------------------------------------------------------
 add_executable(hidpp_dump tools/hidpp_dump.cpp)
 target_link_libraries(hidpp_dump PRIVATE ghub_hidpp)
@@ -91,7 +91,7 @@ gl_set_warnings(hidpp_dump)
 
 
 # ---------------------------------------------------------------------------
-# ghub-lite: die GUI. Einzelbinary -- statische CRT, keine externen Abhaengigkeiten.
+# ghub-lite: the GUI. Single binary -- static CRT, no external dependencies.
 # ---------------------------------------------------------------------------
 add_executable(ghub-lite WIN32
     src/app/main.cpp
@@ -110,26 +110,26 @@ target_link_libraries(ghub-lite PRIVATE
 target_include_directories(ghub-lite PRIVATE ${GL_GEN_DIR})
 gl_set_warnings(ghub-lite)
 
-# Das Manifest kommt ueber res/app.rc; den vom Linker erzeugten unterdruecken,
-# sonst gibt es zwei RT_MANIFEST-Ressourcen und der Build bricht ab.
+# The manifest comes in through res/app.rc; suppress the one generated by the linker,
+# otherwise there are two RT_MANIFEST resources and the build fails.
 if(MSVC)
     set_target_properties(ghub-lite PROPERTIES LINK_FLAGS "/MANIFEST:NO")
 endif()
 
 # ---------------------------------------------------------------------------
-# ghub-lite-setup: Installer pro Benutzer. Traegt ghub-lite.exe als Ressource in sich,
-# bleibt also selbst ein einzelnes Binary zum Weitergeben.
+# ghub-lite-setup: per-user installer. Carries ghub-lite.exe inside as a resource and so
+# remains a single binary to pass on.
 # ---------------------------------------------------------------------------
-# Die Exe erst an einen festen Ort kopieren: der Pfad muss beim Konfigurieren feststehen,
-# weil er in die erzeugte .rc geschrieben wird, und $<TARGET_FILE> haengt an der
-# Konfiguration. Ein Debug-Build ueberschreibt die Nutzlast deshalb mit der Debug-Exe.
+# Copy the exe to a fixed place first: the path has to be known at configure time because it
+# is written into the generated .rc, and $<TARGET_FILE> depends on the configuration. A debug
+# build therefore overwrites the payload with the debug exe.
 set(GL_PAYLOAD ${CMAKE_BINARY_DIR}/payload/ghub-lite.exe)
 add_custom_command(
     OUTPUT ${GL_PAYLOAD}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/payload
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:ghub-lite> ${GL_PAYLOAD}
     DEPENDS ghub-lite
-    COMMENT "Nutzlast fuer das Setup: ghub-lite.exe"
+    COMMENT "Payload for the setup: ghub-lite.exe"
     VERBATIM)
 configure_file(res/setup_payload.rc.in ${CMAKE_BINARY_DIR}/setup_payload.rc @ONLY)
 set_source_files_properties(${GL_PAYLOAD} PROPERTIES HEADER_FILE_ONLY TRUE)
@@ -142,8 +142,8 @@ add_executable(ghub-lite-setup WIN32
     ${GL_PAYLOAD}
 )
 target_include_directories(ghub-lite-setup PRIVATE src ${GL_GEN_DIR})
-# Neue Exe -> .rc neu uebersetzen. Ohne das haelt der Generator die Ressource fuer aktuell,
-# weil sich die .rc selbst nicht geaendert hat.
+# New exe -> recompile the .rc. Without this the generator considers the resource up to date
+# because the .rc itself has not changed.
 set_source_files_properties(${CMAKE_BINARY_DIR}/setup_payload.rc PROPERTIES
     OBJECT_DEPENDS ${GL_PAYLOAD})
 target_link_libraries(ghub-lite-setup PRIVATE

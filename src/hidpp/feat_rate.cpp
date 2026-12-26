@@ -6,7 +6,7 @@
 namespace hidpp {
 namespace {
 
-// 0x8061 kennt keine Millisekunden, sondern Indizes in eine feste Ratentabelle.
+// 0x8061 knows no milliseconds, only indices into a fixed rate table.
 constexpr uint16_t kExtRates[] = {125, 250, 500, 1000, 2000, 4000, 8000};
 constexpr size_t   kExtRateCount = sizeof(kExtRates) / sizeof(kExtRates[0]);
 
@@ -14,7 +14,7 @@ bool read_rate_8060(Device& dev, RateCaps* out) {
     Reply list = dev.call(kFeatReportRate, 0);
     if (!list) return false;
 
-    // Bitmap: Bit i gesetzt -> Intervall (i+1) ms wird unterstuetzt.
+    // Bitmap: bit i set -> an interval of (i+1) ms is supported.
     const uint8_t bitmap = list.param(0);
     for (int i = 0; i < 8; ++i) {
         if (!(bitmap & (1 << i))) continue;
@@ -32,7 +32,7 @@ bool read_rate_8061(Device& dev, bool wireless, RateCaps* out) {
     Reply caps = dev.call(kFeatExtReportRate, 0, {conn});
     if (!caps) return false;
 
-    // Bitfeld ueber die Ratentabelle oben; Bit n -> kExtRates[n].
+    // Bit field over the rate table above; bit n -> kExtRates[n].
     const uint16_t bits = caps.param_u16(0);
     for (size_t i = 0; i < kExtRateCount; ++i)
         if (bits & (1u << i)) out->rates_hz.push_back(kExtRates[i]);
@@ -63,7 +63,7 @@ std::wstring RateCaps::describe() const {
 
 bool read_rate(Device& dev, bool wireless, RateCaps* out) {
     *out = RateCaps{};
-    // 0x8061 hat Vorrang: Geraete, die beides melden, fuehren die feineren Raten dort.
+    // 0x8061 takes precedence: devices that report both list the finer rates there.
     if (dev.has(kFeatExtReportRate) && read_rate_8061(dev, wireless, out)) return true;
     *out = RateCaps{};
     if (dev.has(kFeatReportRate)) return read_rate_8060(dev, out);
@@ -78,7 +78,7 @@ bool read_rate_current(Device& dev, RateCaps* caps) {
         return true;
     }
     if (caps->via_feature == kFeatReportRate) {
-        // Antwort ist das Intervall in Millisekunden, nicht die Frequenz.
+        // The reply is the interval in milliseconds, not the frequency.
         Reply cur = dev.call(kFeatReportRate, 1);
         if (!cur || cur.param(0) == 0) return false;
         caps->current_hz = static_cast<uint16_t>(1000 / cur.param(0));

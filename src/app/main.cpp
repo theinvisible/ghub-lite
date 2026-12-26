@@ -1,6 +1,6 @@
-// ghub-lite -- schlanke Alternative zu Logitech G HUB fuer DPI und Signalrate.
+// ghub-lite -- lean alternative to Logitech G HUB for DPI and report rate.
 //
-// Einzelbinary: statische CRT, keine externen Abhaengigkeiten, nur System-DLLs.
+// Single binary: static CRT, no external dependencies, system DLLs only.
 
 #include "app/ipc.h"
 #include "ui/dpi_panel.h"
@@ -19,7 +19,7 @@ bool has_flag(const wchar_t* cmdline, const wchar_t* flag) {
 } // namespace
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmdline, int) {
-    // Nur eine Instanz: eine zweite wuerde um denselben HID++-Kanal konkurrieren.
+    // Only one instance: a second one would compete for the same HID++ channel.
     HANDLE once = CreateMutexW(nullptr, TRUE, L"Local\\ghub-lite-single-instance");
     if (once && GetLastError() == ERROR_ALREADY_EXISTS) {
         if (HWND existing = FindWindowW(app::kWindowClass, nullptr)) {

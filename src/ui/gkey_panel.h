@@ -1,11 +1,10 @@
-// Belegung der G-Tasten: pro Taste eine Zeile mit der aktuellen Kombination und zwei
-// Knoepfen.
+// G-key assignment: one row per key with the current combination and two buttons.
 //
-// Das Erfassen laeuft ueber einen WH_KEYBOARD_LL-Hook, der ausschliesslich waehrend der
-// Aufnahme haengt und die Tasten dabei schluckt. Ohne Hook waeren Win-Kombinationen und
-// Druck nicht erfassbar, und die aufgenommene Kombination wuerde nebenbei im System
-// ausgeloest. Der Hook wird in jedem Ausstiegspfad wieder abgehaengt -- bleibt er haengen,
-// haengt die Tastatur systemweit.
+// Capturing works through a WH_KEYBOARD_LL hook that is installed only during the capture and
+// swallows the keys meanwhile. Without the hook, Win combinations and Print Screen could not
+// be captured, and the captured combination would be triggered in the system on the side. The
+// hook is removed again on every exit path -- if it stays in place, the keyboard hangs
+// system-wide.
 #pragma once
 
 #include "app/keystroke.h"
@@ -18,8 +17,8 @@
 
 namespace ui {
 
-// An das Elternfenster, wenn eine Aufnahme abgeschlossen ist:
-//   wParam = Tastennummer 1..n, lParam = 0
+// To the parent window when a capture is complete:
+//   wParam = key number 1..n, lParam = 0
 constexpr UINT WM_GKEY_CAPTURED = WM_APP + 11;
 
 class GKeyPanel {
@@ -36,7 +35,7 @@ public:
     int  height(int row_h, int gap) const;
     void set_font(HFONT font);
 
-    // true, wenn die ID zu diesem Panel gehoert und behandelt wurde.
+    // true if the ID belongs to this panel and was handled.
     bool on_command(int id);
 
     void cancel_capture();
@@ -44,7 +43,7 @@ public:
     uint8_t capture_target() const { return capture_target_; }
     const app::Keystroke& captured() const { return captured_; }
 
-    // Nur fuer den Hook.
+    // Only for the hook.
     bool feed_key(uint16_t vk, bool down);
 
 private:
@@ -62,7 +61,7 @@ private:
     std::vector<HWND> clear_;
     std::vector<std::wstring> display_;
 
-    uint8_t capture_target_ = 0;      // 0 = keine Aufnahme laeuft
+    uint8_t capture_target_ = 0;      // 0 = no capture in progress
     app::Keystroke pending_{};
     app::Keystroke captured_{};
 };

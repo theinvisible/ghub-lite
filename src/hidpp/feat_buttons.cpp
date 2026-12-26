@@ -9,13 +9,13 @@ namespace {
 constexpr uint8_t kHidBack    = 4;
 constexpr uint8_t kHidForward = 5;
 
-// Nur vermessene Modelle. Jede Zeile stammt aus hidpp_dump --spy am echten Geraet.
+// Only measured models. Every line comes from hidpp_dump --spy on the real device.
 constexpr ButtonLayout kLayouts[] = {
     {0x4099, 4, 6},   // G502 X PLUS, LIGHTSPEED
-    {0xC095, 4, 6},   // G502 X PLUS, Kabel
+    {0xC095, 4, 6},   // G502 X PLUS, cable
 };
 
-// Legt code auf pos und gibt dem bisherigen Traeger von code den Code, der auf pos stand.
+// Puts code at pos and gives the previous holder of code the code that was at pos.
 void place(std::vector<uint8_t>& map, uint8_t pos, uint8_t code) {
     if (pos == 0 || pos > map.size()) return;
     const auto it = std::find(map.begin(), map.end(), code);
@@ -44,14 +44,14 @@ bool read_button_mapping(Device& dev, std::vector<uint8_t>* out) {
 }
 
 bool write_button_mapping(Device& dev, const std::vector<uint8_t>& mapping, std::wstring* error_out) {
-    // Ein leeres oder zu kurzes Mapping wuerde die restlichen Positionen mit 0 fuellen --
-    // also Tasten abschalten. Nur vollstaendige Tabellen schreiben.
+    // An empty or too short mapping would fill the remaining positions with 0 -- that is, switch
+    // buttons off. Only write complete tables.
     if (mapping.empty() || mapping.size() > 16) {
         if (error_out) *error_out = L"ungültiges Tasten-Mapping";
         return false;
     }
-    // Device::call nimmt nur eine initializer_list; die Laenge ist hier aber erst zur
-    // Laufzeit bekannt -- deshalb direkt ueber den Kanal.
+    // Device::call only takes an initializer_list; here, however, the length is only known at
+    // run time -- hence straight through the channel.
     auto fi = dev.feature(kFeatMouseButtonSpy);
     if (!fi || !dev.channel()) {
         if (error_out) *error_out = L"Gerät kennt 0x8110 nicht";

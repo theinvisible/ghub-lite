@@ -1,10 +1,9 @@
-// Signalraten-Auswahl: eine Reihe Radioknoepfe, deren Beschriftung aus den Faehigkeiten
-// des Geraets kommt. Standard-Controls mit dem Theme DarkMode_Explorer -- bis auf die
-// Beschriftung: die zeichnet das Theme bei *aktivierten* Radioknoepfen in seiner eigenen,
-// fast schwarzen Farbe und ignoriert WM_CTLCOLOR*. Deaktiviert nimmt es Grau, weshalb das
-// nur bei verbundenem Geraet auffiel. Die Checkboxen sind davon nicht betroffen. Im Dark
-// Mode zeichnet custom_draw() deshalb die Beschriftung selbst; den Kreis malt weiter das
-// Theme.
+// Report rate selection: a row of radio buttons whose labels come from the capabilities of the
+// device. Standard controls with the DarkMode_Explorer theme -- except for the label: on
+// *enabled* radio buttons the theme draws it in its own, almost black colour and ignores
+// WM_CTLCOLOR*. When disabled it uses grey, which is why this only showed with a connected
+// device. The check boxes are not affected. In dark mode custom_draw() therefore draws the
+// label itself; the circle is still painted by the theme.
 #pragma once
 
 #include <windows.h>
@@ -19,22 +18,22 @@ class Theme;
 
 class RatePanel {
 public:
-    // Legt die maximal moegliche Anzahl Knoepfe an; nicht benutzte bleiben versteckt.
+    // Creates the maximum possible number of buttons; unused ones stay hidden.
     void create(HWND parent, HINSTANCE inst, int first_id);
 
-    // Uebernimmt die vom Geraet gemeldeten Raten und markiert die aktive.
+    // Takes over the rates reported by the device and marks the active one.
     void set_rates(const std::vector<uint16_t>& rates_hz, uint16_t current_hz);
 
-    // Ordnet die sichtbaren Knoepfe in einer Reihe an.
+    // Arranges the visible buttons in a row.
     void layout(int x, int y, int button_w, int button_h, int gap);
 
     void set_font(HFONT font);
     void enable(bool on);
 
-    // 0, wenn die ID zu keinem sichtbaren Knopf gehoert.
+    // 0 if the ID does not belong to any visible button.
     uint16_t rate_for_id(int id) const;
 
-    // NM_CUSTOMDRAW eines Knopfes dieses Panels; Rueckgabe geht unveraendert an Windows.
+    // NM_CUSTOMDRAW of a button of this panel; the return value goes to Windows unchanged.
     bool owns(HWND h) const;
     LRESULT custom_draw(const NMCUSTOMDRAW& cd, const Theme& theme) const;
 

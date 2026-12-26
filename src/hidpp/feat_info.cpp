@@ -10,7 +10,7 @@ std::wstring read_device_name(Device& dev) {
     const uint8_t total = count.param(0);
 
     std::wstring name;
-    // Pro Aufruf kommen bis zu 16 Zeichen; der Offset zaehlt in Zeichen, nicht in Reports.
+    // Each call returns up to 16 characters; the offset counts characters, not reports.
     for (uint8_t off = 0; off < total && name.size() < 64;) {
         Reply chunk = dev.call(kFeatDeviceName, 1, {off});
         if (!chunk) break;
@@ -20,7 +20,7 @@ std::wstring read_device_name(Device& dev) {
             if (c == 0) break;
             name += static_cast<wchar_t>(c);
         }
-        if (name.size() == before) break;   // kein Fortschritt: Endlosschleife vermeiden
+        if (name.size() == before) break;   // no progress: avoid an endless loop
         off = static_cast<uint8_t>(name.size());
     }
     return name;
@@ -31,7 +31,7 @@ bool read_device_info(Device& dev, DeviceInfo* out) {
     out->name = read_device_name(dev);
 
     // 0x0003 fn0: entityCnt(1), unitId(4), transport(2), modelId(6), ...
-    // Gemessen G502 X PLUS: 0C C4 F5 15 BE 00 0C ... -> unitId C4F515BE
+    // Measured on the G502 X PLUS: 0C C4 F5 15 BE 00 0C ... -> unitId C4F515BE
     if (Reply r = dev.call(kFeatDeviceInfo, 0)) {
         out->unit_id = (static_cast<uint32_t>(r.param(1)) << 24) |
                        (static_cast<uint32_t>(r.param(2)) << 16) |
@@ -58,8 +58,8 @@ bool read_device_info(Device& dev, DeviceInfo* out) {
         }
     }
 
-    // 0x8100 fn2 getOnboardMode -- ausschliesslich lesend. fn1 waere setOnboardMode und
-    // bleibt bewusst unangetastet, solange das Profil-Schreiben nicht implementiert ist.
+    // 0x8100 fn2 getOnboardMode -- strictly read-only. fn1 would be setOnboardMode and
+    // deliberately stays untouched as long as writing profiles is not implemented.
     if (dev.has(kFeatOnboardProfiles)) {
         if (Reply r = dev.call(kFeatOnboardProfiles, 2)) {
             const uint8_t m = r.param(0);
@@ -94,8 +94,8 @@ bool set_onboard_mode(Device& dev, OnboardMode mode, std::wstring* error_out) {
         return false;
     }
 
-    // Zurücklesen statt der Antwort zu glauben: fn1 quittiert auch dann, wenn das Geraet
-    // den Wunsch anschliessend ignoriert.
+    // Read back instead of trusting the reply: fn1 acknowledges even if the device then ignores
+    // the request.
     if (read_onboard_mode(dev) != mode) {
         if (error_out) *error_out = L"Gerät hat den Modus nicht übernommen";
         return false;

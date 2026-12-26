@@ -5,8 +5,8 @@
 namespace ui {
 namespace {
 
-// Der Hook braucht globalen Zustand -- die Callback-Signatur laesst nichts anderes zu.
-// Es kann immer nur eine Aufnahme gleichzeitig laufen, deshalb reicht ein Zeiger.
+// The hook needs global state -- the callback signature does not allow anything else. Only one
+// capture can run at a time, so a single pointer is enough.
 GKeyPanel* g_capturing = nullptr;
 HHOOK      g_hook = nullptr;
 
@@ -17,7 +17,7 @@ LRESULT CALLBACK keyboard_hook(int code, WPARAM wp, LPARAM lp) {
         const bool up   = (wp == WM_KEYUP   || wp == WM_SYSKEYUP);
         if (down || up) {
             g_capturing->feed_key(static_cast<uint16_t>(kb->vkCode), down);
-            return 1;   // schlucken: die Kombination soll nichts ausloesen
+            return 1;   // swallow it: the combination should not trigger anything
         }
     }
     return CallNextHookEx(g_hook, code, wp, lp);
@@ -149,7 +149,7 @@ void GKeyPanel::begin_capture(uint8_t gkey) {
     pending_ = app::Keystroke{};
     SetWindowTextW(value_[gkey - 1], L"Tasten drücken … (Esc bricht ab)");
     install_hook(this);
-    if (!g_hook) {   // Hook verweigert -- lieber ehrlich abbrechen als still nichts tun
+    if (!g_hook) {   // hook refused -- better to abort honestly than to silently do nothing
         capture_target_ = 0;
         SetWindowTextW(value_[gkey - 1], display_[gkey - 1].c_str());
     }
@@ -179,7 +179,7 @@ bool GKeyPanel::feed_key(uint16_t vk, bool down) {
 
     if (down && vk == VK_ESCAPE) { cancel_capture(); return true; }
 
-    // Modifier sammeln sich an, bis eine echte Taste kommt.
+    // Modifiers accumulate until a real key arrives.
     if (app::is_modifier(vk)) {
         const bool on = down;
         switch (vk) {

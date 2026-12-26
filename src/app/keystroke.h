@@ -1,8 +1,8 @@
-// Tastenkombination: erfassen, speichern, senden.
+// Key combination: capture, store, send.
 //
-// In der INI steht die Kombination sprachneutral ("Ctrl+Shift+F13"), angezeigt wird sie
-// deutsch ("Strg+Umschalt+F13"). Die INI soll auf einem anderen System mit anderer
-// Sprache lesbar bleiben.
+// The INI holds the combination in a language-neutral form ("Ctrl+Shift+F13"), it is
+// displayed in German ("Strg+Umschalt+F13"). The INI should remain readable on another system
+// with a different language.
 #pragma once
 
 #include <windows.h>
@@ -13,7 +13,7 @@
 namespace app {
 
 struct Keystroke {
-    uint16_t vk    = 0;   // virtueller Tastencode der Haupttaste, 0 = nichts belegt
+    uint16_t vk    = 0;   // virtual key code of the main key, 0 = nothing assigned
     bool     ctrl  = false;
     bool     alt   = false;
     bool     shift = false;
@@ -25,22 +25,22 @@ struct Keystroke {
     }
 };
 
-// Loest die Kombination aus: Modifier druecken, Taste druecken, alles in umgekehrter
-// Reihenfolge wieder loesen. Nichts darf gedrueckt haengen bleiben.
+// Triggers the combination: press the modifiers, press the key, release everything in reverse
+// order. Nothing may be left stuck.
 bool send(const Keystroke& k);
 
-// "Ctrl+Shift+F13" -- fuer die INI.
+// "Ctrl+Shift+F13" -- for the INI.
 std::wstring to_storage(const Keystroke& k);
 bool from_storage(const std::wstring& text, Keystroke* out);
 
-// "Strg+Umschalt+F13" -- fuer die Anzeige.
+// "Strg+Umschalt+F13" -- for display.
 std::wstring to_display(const Keystroke& k);
 
-// Name einer einzelnen Taste, so wie Windows sie nennt (nutzt das Tastaturlayout).
+// Name of a single key the way Windows calls it (uses the keyboard layout).
 std::wstring key_name(uint16_t vk);
 
-// true fuer Strg/Alt/Umschalt/Windows in allen Varianten -- solche Tasten taugen nicht als
-// Haupttaste einer Kombination.
+// true for Ctrl/Alt/Shift/Windows in all variants -- such keys are no good as the main key of
+// a combination.
 bool is_modifier(uint16_t vk);
 
 } // namespace app

@@ -6,12 +6,12 @@
 namespace hidpp {
 namespace {
 
-// Die DPI-Liste von 0x2201 fn1 ist eine Folge von u16, terminiert durch 0x0000.
-// Ein Wert mit gesetzter Maske 0xE000 ist kein DPI-Wert, sondern eine Schrittweite:
-// er steht zwischen Bereichsanfang und Bereichsende.
+// The DPI list of 0x2201 fn1 is a sequence of u16, terminated by 0x0000.
+// A value with mask 0xE000 set is not a DPI value but a step size: it sits between the start
+// and the end of a range.
 //
-// Gemessen auf der G502 X PLUS:
-//   00 | 0064 | E032 | 6400 | 0000   ->  100..25600 in 50er-Schritten
+// Measured on the G502 X PLUS:
+//   00 | 0064 | E032 | 6400 | 0000   ->  100..25600 in steps of 50
 constexpr uint16_t kStepMask = 0xE000;
 
 std::vector<DpiSegment> parse_dpi_list(const uint8_t* p, size_t len) {
@@ -48,7 +48,7 @@ bool read_dpi_2201(Device& dev, DpiCaps* out) {
 
     Reply list = dev.call(kFeatAdjustableDpi, 1, {0});
     if (!list) return false;
-    // param[0] spiegelt den Sensorindex, ab param[1] beginnt die u16-Folge.
+    // param[0] mirrors the sensor index, the u16 sequence starts at param[1].
     out->segments = parse_dpi_list(list.params() + 1, list.param_len() - 1);
 
     out->via_feature = kFeatAdjustableDpi;
@@ -58,19 +58,19 @@ bool read_dpi_2201(Device& dev, DpiCaps* out) {
     return out->valid;
 }
 
-// 0x2202: nach Protokoll umgesetzt, auf dieser Hardware nicht pruefbar (die G502 X PLUS
-// meldet 0x2201). Liefert die Ranges ueber fn2 statt einer flachen Liste.
+// 0x2202: implemented from the protocol, cannot be verified on this hardware (the G502 X PLUS
+// reports 0x2201). Provides the ranges through fn2 instead of a flat list.
 bool read_dpi_2202(Device& dev, DpiCaps* out) {
     Reply count = dev.call(kFeatExtAdjustableDpi, 0);
     if (!count) return false;
     out->sensor_count = count.param(0) ? count.param(0) : 1;
 
-    // fn2 getSensorDpiRanges(sensorIdx, rangeIdx): mehrere Aufrufe, bis eine Antwort
-    // keinen weiteren Bereich mehr liefert.
+    // fn2 getSensorDpiRanges(sensorIdx, rangeIdx): several calls, until a reply no longer
+    // provides another range.
     for (uint8_t range_idx = 0; range_idx < 8; ++range_idx) {
         Reply r = dev.call(kFeatExtAdjustableDpi, 2, {0, range_idx});
         if (!r) break;
-        // param[0]=sensorIdx, param[1]=rangeIdx, ab param[2] dieselbe u16-Kodierung.
+        // param[0]=sensorIdx, param[1]=rangeIdx, from param[2] on the same u16 encoding.
         auto segs = parse_dpi_list(r.params() + 2, r.param_len() - 2);
         if (segs.empty()) break;
         out->segments.insert(out->segments.end(), segs.begin(), segs.end());
@@ -156,8 +156,8 @@ bool read_dpi(Device& dev, DpiCaps* out) {
 }
 
 bool read_dpi_current(Device& dev, DpiCaps* caps) {
-    // 0x2201 fn2 getSensorDpi und 0x2202 fn5 getSensorDpiParameters antworten gleich
-    // aufgebaut: param[0]=sensorIdx, dann aktueller Wert und Standardwert als u16.
+    // 0x2201 fn2 getSensorDpi and 0x2202 fn5 getSensorDpiParameters reply with the same layout:
+    // param[0]=sensorIdx, then the current value and the default value as u16.
     Reply cur;
     if (caps->via_feature == kFeatExtAdjustableDpi)
         cur = dev.call(kFeatExtAdjustableDpi, 5, {0});
@@ -181,7 +181,7 @@ bool write_dpi(Device& dev, const DpiCaps& caps, uint16_t dpi, std::wstring* err
 
     Reply r;
     if (caps.via_feature == kFeatExtAdjustableDpi) {
-        // fn6 setSensorDpiParameters(sensor, dpiX, dpiY, lod); dpiY = dpiX, lod unveraendert.
+        // fn6 setSensorDpiParameters(sensor, dpiX, dpiY, lod); dpiY = dpiX, lod unchanged.
         r = dev.call(kFeatExtAdjustableDpi, 6, {0, hi, lo, hi, lo, 0});
     } else {
         r = dev.call(kFeatAdjustableDpi, 3, {0, hi, lo});

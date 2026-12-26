@@ -69,7 +69,7 @@ void paint(HWND hwnd, const SliderState& s) {
     RECT rc{};
     GetClientRect(hwnd, &rc);
 
-    // Doppelpufferung: ohne die flackert der Griff beim Ziehen sichtbar.
+    // Double buffering: without it the thumb flickers visibly while dragging.
     HDC mem = CreateCompatibleDC(dc);
     HBITMAP bmp = CreateCompatibleBitmap(dc, rc.right, rc.bottom);
     HGDIOBJ old_bmp = SelectObject(mem, bmp);
@@ -90,19 +90,19 @@ void paint(HWND hwnd, const SliderState& s) {
     const int track_h = std::max(3, r / 3);
     const int thumb_x = value_to_x(hwnd, s);
 
-    // Rinne rechts vom Griff
+    // Track to the right of the thumb
     RECT track{r, cy - track_h / 2, rc.right - r, cy - track_h / 2 + track_h};
     HBRUSH tb = CreateSolidBrush(pal.track);
     FillRect(mem, &track, tb);
     DeleteObject(tb);
 
-    // gefuellter Teil links vom Griff
+    // Filled part to the left of the thumb
     RECT filled{r, track.top, thumb_x, track.bottom};
     HBRUSH fb = CreateSolidBrush(accent);
     FillRect(mem, &filled, fb);
     DeleteObject(fb);
 
-    // Griff
+    // Thumb
     HBRUSH thumb_brush = CreateSolidBrush(accent);
     HPEN thumb_pen = CreatePen(PS_SOLID, 1, pal.bg);
     HGDIOBJ ob = SelectObject(mem, thumb_brush);
@@ -143,7 +143,7 @@ LRESULT CALLBACK slider_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return DefWindowProcW(hwnd, msg, wp, lp);
 
         case WM_ERASEBKGND:
-            return 1;   // alles laeuft ueber WM_PAINT in den Puffer
+            return 1;   // everything goes through WM_PAINT into the buffer
 
         case WM_PAINT:
             if (s) paint(hwnd, *s);

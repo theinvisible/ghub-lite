@@ -53,8 +53,8 @@ const wchar_t* feature_name(uint16_t id) {
 
 std::optional<Device::Ping> Device::ping(unsigned timeout_ms) {
     if (!ch_) return std::nullopt;
-    // IRoot fn1 (getProtocolVersion): die letzten Nutzdaten werden unveraendert
-    // zurueckgespiegelt und dienen als zusaetzliche Plausibilitaetspruefung.
+    // IRoot fn1 (getProtocolVersion): the last payload bytes are mirrored back unchanged and
+    // serve as an additional plausibility check.
     constexpr uint8_t kEcho = 0x5A;
     const uint8_t params[3] = {0, 0, kEcho};
     Reply r = ch_->call(index_, kRootIndex, 1, params, 3, timeout_ms);
@@ -72,10 +72,10 @@ Device::SlotState Device::probe(unsigned timeout_ms) {
     if (r && r.param(2) == kEcho) return SlotState::Awake;
 
     if (r.status == Status::DeviceError && r.legacy_error) {
-        // Gemessen am LIGHTSPEED-Empfaenger:
-        //   0x09 Ressourcenfehler -> Maus gepaart, aber schlafend
-        //   0x08 unbekanntes Geraet -> Steckplatz leer
-        //   0x01 unbekannte Unterfunktion -> der Empfaenger selbst auf Index 0xFF
+        // Measured on the LIGHTSPEED receiver:
+        //   0x09 resource error -> mouse paired but asleep
+        //   0x08 unknown device -> slot empty
+        //   0x01 unknown subfunction -> the receiver itself at index 0xFF
         switch (r.error_code) {
             case 0x09: return SlotState::Asleep;
             case 0x08: return SlotState::Empty;
@@ -84,14 +84,14 @@ Device::SlotState Device::probe(unsigned timeout_ms) {
         }
     }
     if (r.status == Status::DeviceError) {
-        // IRoot fn1 gibt es auf jedem echten HID++-2.0-Geraet. Eine 2.0-Fehlerantwort
-        // heisst deshalb: an diesem Index sitzt keines. Die direkt per USB angeschlossene
-        // G815 quittiert die Funk-Steckplaetze 1..6 genau so mit 0x0A.
+        // IRoot fn1 exists on every genuine HID++ 2.0 device. A 2.0 error reply therefore means:
+        // there is none at this index. The G815, attached directly via USB, answers the wireless
+        // slots 1..6 in exactly this way, with 0x0A.
         switch (r.error_code) {
-            case 0x08: return SlotState::Asleep;    // belegt -- spaeter nochmal versuchen
-            case 0x06:                              // ungueltiger Feature-Index
-            case 0x07:                              // ungueltige Funktions-ID
-            case 0x0A: return SlotState::Empty;     // nicht unterstuetzt
+            case 0x08: return SlotState::Asleep;    // busy -- try again later
+            case 0x06:                              // invalid feature index
+            case 0x07:                              // invalid function ID
+            case 0x0A: return SlotState::Empty;     // unsupported
             default:   return SlotState::NoAnswer;
         }
     }
@@ -112,14 +112,13 @@ std::optional<FeatureInfo> Device::feature(uint16_t feature_id) {
                                static_cast<uint8_t>(feature_id & 0xFF)};
     Reply r = ch_->call(index_, kRootIndex, 0, params, 2);
 
-    // Nur eine *Antwort* darf ins Gedaechtnis. Eine Zeitueberschreitung oder ein
-    // Geraetefehler heisst nicht "Feature gibt es nicht", sondern "gerade nicht zu
-    // erfahren" -- ein gerade aufwachendes Funkgeraet laesst schon mal eine Abfrage ins
-    // Leere laufen. Wer das als Absage merkt, haelt die Maus fuer den Rest der Laufzeit
-    // faelschlich fuer ein Geraet ohne DPI.
+    // Only a *reply* may be remembered. A timeout or a device error does not mean "there is no
+    // such feature" but "cannot be determined right now" -- a wireless device that is just
+    // waking up may let a query go unanswered. Whoever remembers that as a refusal wrongly takes
+    // the mouse for a device without DPI for the rest of the run.
     if (!r) return std::nullopt;
 
-    // Index 0 als Antwort heisst "Feature nicht vorhanden" -- Index 0 ist IRoot selbst.
+    // Index 0 as the reply means "feature not present" -- index 0 is IRoot itself.
     std::optional<FeatureInfo> result;
     if (r.param(0) != 0)
         result = FeatureInfo{feature_id, r.param(0), r.param(1), r.param(2)};
@@ -135,7 +134,7 @@ std::vector<FeatureInfo> Device::enumerate_features() {
 
     Reply count_reply = ch_->call(index_, fs->index, 0, nullptr, 0);
     if (!count_reply) return out;
-    const uint8_t count = count_reply.param(0);   // ohne IRoot
+    const uint8_t count = count_reply.param(0);   // without IRoot
 
     out.push_back(FeatureInfo{kFeatRoot, kRootIndex, 0, 0});
     for (uint8_t i = 1; i <= count; ++i) {
@@ -148,7 +147,7 @@ std::vector<FeatureInfo> Device::enumerate_features() {
         fi.type    = r.param(2);
         fi.version = r.param(3);
         out.push_back(fi);
-        cache_[fi.id] = fi;   // spart spaetere getFeature-Roundtrips
+        cache_[fi.id] = fi;   // saves later getFeature round trips
     }
     return out;
 }
@@ -159,7 +158,7 @@ Reply Device::call(uint16_t feature_id, uint8_t func_id,
     auto fi = feature(feature_id);
     if (!fi || !ch_) {
         r.status = Status::DeviceError;
-        r.error_code = 0x06;   // ungueltiger Feature-Index
+        r.error_code = 0x06;   // invalid feature index
         return r;
     }
     return ch_->call(index_, fi->index, func_id, params.begin(), params.size(), timeout_ms);

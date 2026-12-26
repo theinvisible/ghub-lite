@@ -1,8 +1,8 @@
-// Feature-Aufloesung: IRoot (0x0000) und IFeatureSet (0x0001).
+// Feature resolution: IRoot (0x0000) and IFeatureSet (0x0001).
 //
-// Feature-Indizes sind geraeteabhaengig und duerfen niemals hartkodiert werden. Einzige
-// Ausnahme ist IRoot selbst, das per Definition auf Index 0 liegt; ueber dessen
-// getFeature() wird alles andere nachgeschlagen und danach gecacht.
+// Feature indices depend on the device and must never be hard-coded. The only exception is
+// IRoot itself, which is at index 0 by definition; everything else is looked up through its
+// getFeature() and cached afterwards.
 #pragma once
 
 #include "hidpp/hidpp_device.h"
@@ -14,7 +14,7 @@
 
 namespace hidpp {
 
-// Feature-IDs, die dieses Projekt benutzt.
+// Feature IDs used by this project.
 enum FeatureId : uint16_t {
     kFeatRoot            = 0x0000,
     kFeatFeatureSet      = 0x0001,
@@ -38,7 +38,7 @@ const wchar_t* feature_name(uint16_t id);
 struct FeatureInfo {
     uint16_t id      = 0;
     uint8_t  index   = 0;
-    uint8_t  type    = 0;   // Bit 7 obsolet, Bit 6 hidden, Bit 5 engineering
+    uint8_t  type    = 0;   // bit 7 obsolete, bit 6 hidden, bit 5 engineering
     uint8_t  version = 0;
 
     bool obsolete()    const { return (type & 0x80) != 0; }
@@ -46,7 +46,7 @@ struct FeatureInfo {
     bool engineering() const { return (type & 0x20) != 0; }
 };
 
-// Ein adressierbares HID++-Geraet: Kanal plus Geraeteindex plus Feature-Cache.
+// An addressable HID++ device: channel plus device index plus feature cache.
 class Device {
 public:
     Device(Channel* channel, uint8_t index) : ch_(channel), index_(index) {}
@@ -54,28 +54,28 @@ public:
     Channel* channel() const { return ch_; }
     uint8_t index() const { return index_; }
 
-    // IRoot fn1: Ping. Liefert die Protokollversion, wenn das Geraet erreichbar ist.
+    // IRoot fn1: ping. Returns the protocol version if the device is reachable.
     struct Ping { uint8_t major = 0; uint8_t minor = 0; };
     std::optional<Ping> ping(unsigned timeout_ms = 400);
 
-    // Wie ping(), aber mit der Unterscheidung, die beim Empfaenger den Unterschied macht:
-    // ein schlafendes Geraet ist etwas anderes als ein leerer Steckplatz.
+    // Like ping(), but with the distinction that matters on a receiver: a sleeping device is
+    // something other than an empty slot.
     enum class SlotState {
-        Awake,      // antwortet, HID++ 2.0 nutzbar
-        Asleep,     // gepaart, aber gerade nicht erreichbar (Empfaenger meldet 0x09)
-        Empty,      // nichts an diesem Index gepaart (0x08)
-        NoAnswer,   // Zeitueberschreitung oder unerwartete Antwort
+        Awake,      // answers, HID++ 2.0 usable
+        Asleep,     // paired but currently unreachable (receiver reports 0x09)
+        Empty,      // nothing paired at this index (0x08)
+        NoAnswer,   // timeout or unexpected reply
     };
     SlotState probe(unsigned timeout_ms = 300);
 
-    // IRoot fn0: Feature-ID -> Index. Ergebnis wird gecacht, auch das negative.
+    // IRoot fn0: feature ID -> index. The result is cached, including a negative one.
     std::optional<FeatureInfo> feature(uint16_t feature_id);
     bool has(uint16_t feature_id) { return feature(feature_id).has_value(); }
 
-    // IFeatureSet: vollstaendige Feature-Tabelle des Geraets, fuer die Probe.
+    // IFeatureSet: the device's complete feature table, for the probe.
     std::vector<FeatureInfo> enumerate_features();
 
-    // Aufruf einer Feature-Funktion mit automatischer Index-Aufloesung.
+    // Call of a feature function with automatic index resolution.
     Reply call(uint16_t feature_id, uint8_t func_id,
                std::initializer_list<uint8_t> params = {}, unsigned timeout_ms = 600);
 

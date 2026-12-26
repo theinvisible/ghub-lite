@@ -1,12 +1,12 @@
-// Hauptfenster.
+// Main window.
 //
-// Aufbau: Geraeteauswahl, DPI (selbst gezeichneter Slider + Zahlenfeld + Schnellwahl),
-// Signalrate (Radioknoepfe), zwei Optionen, Statuszeile.
+// Structure: device selection, DPI (custom-drawn slider + number field + presets), report rate
+// (radio buttons), two options, status line.
 //
-// Zur DPI-Darstellung: HID++ 0x2201 kennt genau einen aktiven Aufloesungswert. Die fuenf
-// Stufen, die G HUB zeigt, liegen im Onboard-Profil des Geraets, und das schreibt
-// ghub-lite bewusst nicht. Die Schnellwahlknoepfe hier sind deshalb unsere eigenen Werte
-// aus settings.ini, kein Geraetezustand.
+// On displaying the DPI: HID++ 0x2201 knows exactly one active resolution value. The five steps
+// G HUB shows live in the device's onboard profile, and ghub-lite deliberately does not write
+// that. The preset buttons here are therefore our own values from settings.ini, not device
+// state.
 #pragma once
 
 #include "app/settings.h"
@@ -26,7 +26,7 @@ namespace ui {
 
 class MainWindow {
 public:
-    // start_hidden: Aufruf mit --tray beim Anmelden.
+    // start_hidden: invoked with --tray at logon.
     bool create(HINSTANCE inst, bool start_hidden);
     HWND hwnd() const { return hwnd_; }
 
@@ -59,7 +59,7 @@ private:
     void set_dpi_fields(int value);
     int  read_dpi_field() const;
 
-    // Entwurfshoehe des Fensters -- haengt davon ab, welches Panel gerade sichtbar ist.
+    // Design height of the window -- depends on which panel is currently visible.
     int  design_height() const;
     void show_mouse_panel(bool on);
     void show_keyboard_panel(bool on);
@@ -106,10 +106,10 @@ private:
 
     std::shared_ptr<const hidpp::Snapshot> snap_;
     std::wstring current_key_;
-    std::set<std::wstring> primed_;   // Geraete, deren gespeicherte Werte schon uebergeben sind
-    std::wstring last_manager_status_;   // zuletzt uebernommene Meldung des Managers
-    bool updating_ = false;     // unterdrueckt Rueckkopplung beim Setzen der Controls
-    bool laying_out_ = false;   // verhindert Rekursion zwischen layout() und WM_SIZE
+    std::set<std::wstring> primed_;   // devices whose saved values were already passed on
+    std::wstring last_manager_status_;   // last message taken over from the manager
+    bool updating_ = false;     // suppresses feedback while setting the controls
+    bool laying_out_ = false;   // prevents recursion between layout() and WM_SIZE
     bool status_error_ = false;
     bool quitting_ = false;
     HICON icon_ = nullptr;

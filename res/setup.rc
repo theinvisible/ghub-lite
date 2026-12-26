@@ -1,5 +1,5 @@
 #include <windows.h>
-#include "version.h"   // erzeugt, siehe res/version.h.in
+#include "version.h"   // generated, see res/version.h.in
 
 1 ICON "app.ico"
 1 RT_MANIFEST "setup.manifest"

@@ -1,10 +1,10 @@
-// hidpp_dump -- Konsolen-Probe fuer den HID++-Unterbau.
+// hidpp_dump -- console probe for the HID++ foundation.
 //
-// Zweck: die Referenzdaten des tatsaechlich angeschlossenen Geraets erheben, statt gegen
-// Protokollgedaechtnis zu implementieren. Ausgabe gehoert nach docs/devlog/.
+// Purpose: collect the reference data of the device that is actually attached instead of
+// implementing from memory of the protocol. The output belongs in docs/devlog/.
 //
-// Die Probe ruft ausschliesslich Funktionen auf, die nach Protokoll Getter sind. Setzende
-// Funktionen laufen nur ueber die expliziten Schalter --set-dpi / --set-rate.
+// The probe only calls functions that are getters according to the protocol. Functions that
+// set something only run through the explicit switches --set-dpi / --set-rate.
 
 #include "hidpp/device_manager.h"
 #include "hidpp/hid_enum.h"
@@ -29,10 +29,10 @@ using namespace hidpp;
 namespace {
 
 struct Options {
-    bool extended = false;    // auch die weniger sicher dokumentierten Getter abklopfen
+    bool extended = false;    // also probe the getters that are less reliably documented
     int  set_dpi  = 0;
     int  set_rate = 0;        // in Hz
-    int  only_slot = -1;      // nur diesen Geraeteindex behandeln
+    int  only_slot = -1;      // only handle this device index
 };
 
 void warn_about_ghub() {
@@ -120,7 +120,7 @@ void dump_rate(Device& dev, const Options& opt) {
 void dump_gkeys(Device& dev) {
     if (!dev.has(kFeatGKeys)) return;
     wprintf(L"    -- 0x8010 GKeys --\n");
-    // Nur Getter. fn2 waere enableSoftwareControl und laeuft ausschliesslich ueber --listen.
+    // Getters only. fn2 would be enableSoftwareControl and runs exclusively through --listen.
     print_reply(L"fn0 getCount",           dev.call(kFeatGKeys, 0));
     print_reply(L"fn1 getPhysicalLayout",  dev.call(kFeatGKeys, 1));
 }
@@ -135,16 +135,16 @@ void dump_misc(Device& dev, const Options& opt) {
     if (dev.has(kFeatBatteryStatus))
         print_reply(L"0x1000 fn0 getBatteryLevelStatus", dev.call(kFeatBatteryStatus, 0));
     if (dev.has(kFeatOnboardProfiles)) {
-        // Nur Getter: fn1 waere setOnboardMode, fn3 setCurrentProfile -- beide ausgelassen.
+        // Getters only: fn1 would be setOnboardMode, fn3 setCurrentProfile -- both left out.
         print_reply(L"0x8100 fn0 getOnboardProfilesInfo", dev.call(kFeatOnboardProfiles, 0));
         print_reply(L"0x8100 fn2 getOnboardMode",         dev.call(kFeatOnboardProfiles, 2));
         if (opt.extended)
             print_reply(L"0x8100 fn4 getCurrentProfile", dev.call(kFeatOnboardProfiles, 4));
     }
     if (dev.has(kFeatMouseButtonSpy)) {
-        // Nur Getter. Belegung laut cvuchener/hidpp (IMouseButtonSpy): fn0 Anzahl, fn3 Mapping
-        // (ein Byte je Taste, 0 = fuer HID abgeschaltet, 1..16 = HID-Taste). fn1/fn2 starten
-        // und stoppen die Meldungen, fn4 setzt das Mapping -- alle ausgelassen.
+        // Getters only. Assignment according to cvuchener/hidpp (IMouseButtonSpy): fn0 count, fn3
+        // mapping (one byte per button, 0 = disabled for HID, 1..16 = HID button). fn1/fn2 start
+        // and stop the reports, fn4 sets the mapping -- all left out.
         print_reply(L"0x8110 fn0 getMouseButtonCount",   dev.call(kFeatMouseButtonSpy, 0));
         print_reply(L"0x8110 fn3 getMouseButtonMapping", dev.call(kFeatMouseButtonSpy, 3));
     }
@@ -155,7 +155,7 @@ void apply_sets(Device& dev, const Options& opt) {
         const uint8_t hi = static_cast<uint8_t>((opt.set_dpi >> 8) & 0xFF);
         const uint8_t lo = static_cast<uint8_t>(opt.set_dpi & 0xFF);
         if (dev.has(kFeatExtAdjustableDpi)) {
-            // 0x2202 fn6 setSensorDpiParameters(sensor, dpiX, dpiY, lod) -- dpiY 0 = wie X.
+            // 0x2202 fn6 setSensorDpiParameters(sensor, dpiX, dpiY, lod) -- dpiY 0 = same as X.
             print_reply(L"SET 0x2202 fn6 setSensorDpiParameters",
                         dev.call(kFeatExtAdjustableDpi, 6, {0, hi, lo, 0, 0, 0}));
         } else if (dev.has(kFeatAdjustableDpi)) {
@@ -176,7 +176,7 @@ void apply_sets(Device& dev, const Options& opt) {
                             dev.call(kFeatReportRate, 2, {static_cast<uint8_t>(ms)}));
             }
         } else if (dev.has(kFeatExtReportRate)) {
-            // 0x8061: Ratenindex, 0=8ms ... 3=1ms(1000Hz), 4=500us, 5=250us, 6=125us.
+            // 0x8061: rate index, 0=8ms ... 3=1ms(1000Hz), 4=500us, 5=250us, 6=125us.
             int idx = -1;
             switch (opt.set_rate) {
                 case 125:  idx = 0; break;
@@ -251,11 +251,11 @@ void probe_endpoint(const HidppEndpoint& ep, const Options& opt) {
     }
 }
 
-// Selbsttest der Schicht, die auch die GUI benutzt: Manager starten, Schnappschuesse
-// mitschreiben. Faengt Fehler, die in der reinen Protokollprobe nicht auffallen.
-// G-Tasten in den Software-Modus schalten und mitschreiben, was hereinkommt.
-// Der Software-Modus wird am Ende in jedem Fall wieder abgeschaltet, sonst waeren die
-// G-Tasten nach Programmende tot.
+// Self-test of the layer the GUI uses as well: start the manager, log the snapshots. Catches
+// errors that do not show up in the pure protocol probe.
+// Switch the G-keys to software mode and log what comes in. The software mode is always
+// switched off again at the end, otherwise the G-keys would be dead after the program
+// exits.
 int run_gkey_listen(int seconds) {
     auto eps = find_endpoints(kVendorLogitech);
     for (auto& ep : eps) {
@@ -293,9 +293,9 @@ int run_gkey_listen(int seconds) {
     return 1;
 }
 
-// Schreibt mit, welche physische Maustaste welches Bit in 0x8110 ist. Noetig, weil die
-// Positionen je Modell verschieden sind und nirgends dokumentiert stehen. Aendert das
-// Mapping nicht; startSpy/stopSpy schalten nur die zusaetzlichen HID++-Meldungen.
+// Logs which physical mouse button is which bit in 0x8110. Needed because the positions differ
+// from model to model and are not documented anywhere. Does not change the mapping;
+// startSpy/stopSpy only switch the additional HID++ reports.
 int run_button_spy(int seconds, int only_slot) {
     auto eps = find_endpoints(kVendorLogitech);
     for (auto& ep : eps) {
@@ -307,7 +307,7 @@ int run_button_spy(int seconds, int only_slot) {
             if (only_slot >= 0 && index != static_cast<uint8_t>(only_slot)) continue;
             Device dev(&ch, index);
 
-            // Die Maus schlaeft staendig -- ein paar Sekunden Zeit zum Aufwecken geben.
+            // The mouse is asleep all the time -- allow a few seconds to wake it up.
             Device::SlotState state = dev.probe(400);
             for (int i = 0; i < 20 && state == Device::SlotState::Asleep; ++i) {
                 if (i == 0) { wprintf(L"Maus schlaeft -- bitte kurz bewegen ...\n"); fflush(stdout); }
@@ -326,7 +326,7 @@ int run_button_spy(int seconds, int only_slot) {
             uint16_t last = 0;
             const DWORD t0 = GetTickCount();
             ch.set_notification_handler([t0, index, feat, &last](const uint8_t* d, size_t n) {
-                // Event 0, swId 0: 11 <idx> <feat> 00 <Zustand BE16>
+                // Event 0, swId 0: 11 <idx> <feat> 00 <state BE16>
                 if (n < 6 || d[1] != index || d[2] != feat || d[3] != 0x00) return;
                 const uint16_t mask = static_cast<uint16_t>((d[4] << 8) | d[5]);
                 const uint16_t down = static_cast<uint16_t>(mask & ~last);
@@ -354,8 +354,8 @@ int run_button_spy(int seconds, int only_slot) {
     return 1;
 }
 
-// Belegt, dass 0x8100 fn1 wirklich setOnboardMode ist, und misst gleich, ob sich die
-// Signalrate im Host-Modus setzen laesst. Stellt den Ausgangszustand wieder her.
+// Proves that 0x8100 fn1 really is setOnboardMode, and measures along the way whether the
+// report rate can be set in host mode. Restores the initial state.
 int run_onboard_mode_test(int hz, int only_slot) {
     auto eps = find_endpoints(kVendorLogitech);
     for (auto& ep : eps) {
@@ -383,7 +383,7 @@ int run_onboard_mode_test(int hz, int only_slot) {
             wprintf(L"  -> %d Hz setzen: %s\n", hz, rate_ok ? L"OK" : err.c_str());
             print_reply(L"  zurueckgelesen fn1 getReportRate", dev.call(kFeatReportRate, 1));
 
-            // Ausgangszustand wiederherstellen -- Messung, kein Eingriff.
+            // Restore the initial state -- a measurement, not an intervention.
             if (caps.valid && caps.current_hz) write_rate(dev, caps, caps.current_hz, nullptr);
             err.clear();
             wprintf(L"  -> zurueck auf %s: %s\n", onboard_mode_text(before),
@@ -395,7 +395,7 @@ int run_onboard_mode_test(int hz, int only_slot) {
     return 1;
 }
 
-// Betriebsmodus setzen -- zum Herstellen definierter Ausgangslagen beim Messen.
+// Set the operating mode -- to establish defined starting points when measuring.
 int run_set_mode(OnboardMode mode, int only_slot) {
     auto eps = find_endpoints(kVendorLogitech);
     for (auto& ep : eps) {
@@ -420,8 +420,8 @@ int run_set_mode(OnboardMode mode, int only_slot) {
 }
 
 int run_manager_selftest() {
-    // Erst die Schritte einzeln, mit denselben Bausteinen wie der Manager -- so sieht man,
-    // an welcher Stelle es klemmt, statt nur "nichts gefunden".
+    // First the individual steps, with the same building blocks as the manager -- that shows
+    // where it gets stuck instead of just "nothing found".
     wprintf(L"-- Schrittweise --\n");
     auto eps = find_endpoints(kVendorLogitech);
     wprintf(L"find_endpoints: %zu\n", eps.size());
@@ -498,7 +498,7 @@ int wmain(int argc, wchar_t** argv) {
             return run_gkey_listen(secs > 0 ? secs : 15);
         }
         else if (a == L"--set-mode" && i + 1 < argc) {
-            // --set-mode onboard|host [Geraeteindex]
+            // --set-mode onboard|host [device index]
             const std::wstring want = argv[++i];
             const OnboardMode mode = (_wcsicmp(want.c_str(), L"host") == 0)
                                          ? OnboardMode::Host : OnboardMode::Onboard;
@@ -506,13 +506,13 @@ int wmain(int argc, wchar_t** argv) {
             return run_set_mode(mode, slot);
         }
         else if (a == L"--spy") {
-            // --spy [Sekunden] [Geraeteindex]
+            // --spy [seconds] [device index]
             const int secs = (i + 1 < argc && argv[i + 1][0] != L'-') ? _wtoi(argv[++i]) : 20;
             const int slot = (i + 1 < argc && argv[i + 1][0] != L'-') ? _wtoi(argv[++i]) : -1;
             return run_button_spy(secs > 0 ? secs : 20, slot);
         }
         else if (a == L"--host-test") {
-            // --host-test [Hz] [Geraeteindex]
+            // --host-test [Hz] [device index]
             warn_about_ghub();
             const int hz   = (i + 1 < argc && argv[i + 1][0] != L'-') ? _wtoi(argv[++i]) : 500;
             const int slot = (i + 1 < argc && argv[i + 1][0] != L'-') ? _wtoi(argv[++i]) : -1;
@@ -531,7 +531,7 @@ int wmain(int argc, wchar_t** argv) {
 
     warn_about_ghub();
 
-    // Version in den Kopf: die Ausgaben landen als Referenz in docs/devlog/.
+    // Version in the header: the output ends up as a reference in docs/devlog/.
     wprintf(L"hidpp_dump " GL_VERSION L"\n\n");
     wprintf(L"=== Alle Logitech-HID-Interfaces ===\n");
     for (const auto& hi : enumerate(kVendorLogitech)) {

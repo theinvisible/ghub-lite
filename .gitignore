@@ -1,9 +1,9 @@
-# Build-Verzeichnisse (zusammen rund 100 MB)
+# Build directories (about 100 MB in total)
 /build/
 /cmake-build-*/
 /out/
 
-# CMake-Reste, falls jemand in-source konfiguriert
+# CMake leftovers in case somebody configures in-source
 CMakeCache.txt
 CMakeFiles/
 cmake_install.cmake
@@ -18,7 +18,7 @@ CMakeUserPresets.json
 # JetBrains
 /.idea
 
-# Kompilate und Debug-Beiwerk
+# Binaries and debug by-products
 *.exe
 *.dll
 *.lib
@@ -29,7 +29,7 @@ CMakeUserPresets.json
 *.idb
 *.tlog
 
-# Laufzeitkram
+# Runtime files
 *.log
 *.tmp
 Thumbs.db

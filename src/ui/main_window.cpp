@@ -20,16 +20,16 @@ namespace ui {
 namespace {
 
 constexpr const wchar_t* kClassName = app::kWindowClass;
-// Mit Versionsnummer: so sieht man ohne Umweg ueber die Dateieigenschaften, welche Fassung
-// gerade laeuft. Gefunden wird das Fenster ueber die Klasse, nicht ueber den Titel.
+// With version number: that way one can see which version is running without the detour via the
+// file properties. The window is found through its class, not its title.
 constexpr wchar_t kWindowTitle[] = L"ghub-lite " GL_VERSION;
 
-// Nachrichten
+// Messages
 constexpr UINT WM_APP_SNAPSHOT = WM_APP + 1;
 constexpr UINT WM_APP_TRAY     = WM_APP + 2;
 constexpr UINT WM_APP_GKEY     = WM_APP + 3;
 
-// Control-IDs
+// Control IDs
 enum : int {
     IDC_COMBO      = 100,
     IDC_SLIDER     = 101,
@@ -43,19 +43,18 @@ enum : int {
     IDC_GKEY_CLR   = 160,   // .. 167
 };
 
-// Menuebefehle im Infobereich
+// Menu commands in the notification area
 enum : int {
-    IDM_SHOW = app::kCmdShow,   // auch von aussen gepostet, siehe app/ipc.h
+    IDM_SHOW = app::kCmdShow,   // also posted from outside, see app/ipc.h
     IDM_EXIT = app::kCmdExit,
     IDM_PRESET = 210,   // .. 217
     IDM_RATE   = 230,   // .. 237
 };
 
-// Fenstergroesse in DIP. Die Hoehe haengt davon ab, welches Panel sichtbar ist --
-// siehe design_height().
+// Window size in DIP. The height depends on which panel is visible -- see design_height().
 constexpr int kWinW = 470;
 constexpr int kWinHMouse = 382;
-constexpr int kWinHBase  = 300;   // alles ausser den G-Tasten-Zeilen
+constexpr int kWinHBase  = 300;   // everything except the G-key rows
 constexpr int kGKeyRowH  = 26;
 constexpr int kGKeyGap   = 6;
 constexpr int kPad       = 16;
@@ -63,8 +62,8 @@ constexpr int kPad       = 16;
 constexpr UINT_PTR kDeviceChangeTimer = 1;
 constexpr UINT_PTR kTrayRetryTimer    = 2;
 
-// Beim Anmelden kann der Infobereich noch fehlen, wenn der Autostart greift. So lange wird
-// das Symbol nachgereicht, danach bekommt der Benutzer stattdessen das Fenster.
+// At logon the notification area may still be missing when autostart kicks in. For this long
+// the icon is retried, after that the user gets the window instead.
 constexpr UINT kTrayRetryMs    = 2000;
 constexpr int  kTrayRetryCount = 30;
 
@@ -73,8 +72,8 @@ HWND make_static(HWND parent, HINSTANCE inst, const wchar_t* text, DWORD extra =
                            0, 0, 10, 10, parent, nullptr, inst, nullptr);
 }
 
-// Texte nur bei echter Aenderung setzen: die Schnappschuesse kommen alle paar Sekunden,
-// und ein SetWindowText zeichnet das Control auch dann neu, wenn sich nichts geaendert hat.
+// Only set texts on a real change: the snapshots arrive every few seconds, and SetWindowText
+// redraws the control even if nothing has changed.
 void set_text(HWND h, const std::wstring& text) {
     wchar_t current[256] = {};
     GetWindowTextW(h, current, 256);
@@ -90,7 +89,7 @@ bool MainWindow::register_class(HINSTANCE inst) {
     wc.lpfnWndProc = &MainWindow::wnd_proc;
     wc.hInstance = inst;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = nullptr;   // wir malen selbst, sonst blitzt es beim Themenwechsel
+    wc.hbrBackground = nullptr;   // we paint ourselves, otherwise it flashes on a theme change
     wc.lpszClassName = kClassName;
     wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
     wc.hIconSm = wc.hIcon;
@@ -118,7 +117,7 @@ bool MainWindow::create(HINSTANCE inst, bool start_hidden) {
                                           GetSystemMetrics(SM_CXSMICON),
                                           GetSystemMetrics(SM_CYSMICON), 0));
     if (!icon_) icon_ = LoadIconW(nullptr, IDI_APPLICATION);
-    // Ohne Symbol waere ein mit --tray gestartetes ghub-lite unsichtbar und unbedienbar.
+    // Without the icon, a ghub-lite started with --tray would be invisible and unusable.
     taskbar_created_ = RegisterWindowMessageW(L"TaskbarCreated");
     if (!tray_.add(hwnd_, WM_APP_TRAY, icon_, kWindowTitle))
         SetTimer(hwnd_, kTrayRetryTimer, kTrayRetryMs, nullptr);
@@ -132,9 +131,9 @@ bool MainWindow::create(HINSTANCE inst, bool start_hidden) {
     return true;
 }
 
-// Das Fenster hat eine feste Entwurfsgroesse in DIP. Die Groesse wird deshalb immer aus
-// dip(kWinW) und design_height() neu berechnet und nie aus dem alten Rahmen skaliert -- sonst laufen
-// Fenstergroesse und Layout auseinander, sobald sich die DPI aendert.
+// The window has a fixed design size in DIP. The size is therefore always recomputed from
+// dip(kWinW) and design_height() and never scaled from the old frame -- otherwise window size
+// and layout drift apart as soon as the DPI changes.
 void MainWindow::resize_to_design(const RECT* suggested) {
     RECT want{0, 0, dip(kWinW), dip(design_height())};
     AdjustWindowRectExForDpi(&want, static_cast<DWORD>(GetWindowLongPtrW(hwnd_, GWL_STYLE)),
@@ -142,8 +141,8 @@ void MainWindow::resize_to_design(const RECT* suggested) {
     const int w = want.right - want.left;
     const int h = want.bottom - want.top;
 
-    // Passt schon: nicht anfassen. layout() laeuft bei jedem Schnappschuss, und ein
-    // SetWindowPos mit unveraenderter Groesse kostet trotzdem ein Neuzeichnen.
+    // Already fits: leave it alone. layout() runs on every snapshot, and a SetWindowPos with an
+    // unchanged size still costs a repaint.
     RECT have{};
     GetWindowRect(hwnd_, &have);
     if (!suggested && (have.right - have.left) == w && (have.bottom - have.top) == h) return;
@@ -232,7 +231,7 @@ void MainWindow::build_controls() {
 
     status_ = make_static(hwnd_, inst_, L"Suche Geräte …", SS_ENDELLIPSIS);
 
-    // Schnellwahlknoepfe aus der INI beschriften.
+    // Label the preset buttons from the INI.
     const auto& presets = settings_.presets();
     for (size_t i = 0; i < 8; ++i) {
         if (i < presets.size()) {
@@ -260,7 +259,7 @@ void MainWindow::apply_fonts() {
     SendMessageW(head_gkeys_, WM_SETFONT, reinterpret_cast<WPARAM>(font_head_), TRUE);
 }
 
-// Welches Panel ist sichtbar? Danach richtet sich die Fensterhoehe.
+// Which panel is visible? The window height depends on it.
 int MainWindow::design_height() const {
     const hidpp::DeviceState* m = current();
     if (m && m->kind == hidpp::DeviceKind::Keyboard)
@@ -272,8 +271,8 @@ void MainWindow::show_mouse_panel(bool on) {
     const int cmd = on ? SW_SHOW : SW_HIDE;
     for (HWND h : {head_dpi_, slider_, edit_, edit_unit_, range_, head_rate_}) ShowWindow(h, cmd);
 
-    // Die Schnellwahlknoepfe richten sich zusaetzlich nach der Anzahl in der INI --
-    // unbelegte bleiben auch dann versteckt, wenn das Maus-Panel sichtbar ist.
+    // The preset buttons additionally depend on the number in the INI -- unused ones stay
+    // hidden even while the mouse panel is visible.
     const size_t count = settings_.presets().size();
     for (size_t i = 0; i < 8; ++i)
         ShowWindow(preset_[i], (on && i < count) ? SW_SHOW : SW_HIDE);
@@ -288,10 +287,10 @@ void MainWindow::show_keyboard_panel(bool on) {
 }
 
 void MainWindow::layout() {
-    // Die tatsaechliche DPI hier nachziehen: beim Anlegen des Fensters steht sie noch nicht
-    // zuverlaessig fest (das Fenster haengt dann noch an keinem Monitor), und ein
-    // WM_DPICHANGED kommt in dem Fall gar nicht. Ohne das laufen Fenstergroesse und
-    // Layout auseinander -- das Fenster ist fuer 96 dpi bemessen, gezeichnet wird fuer 120.
+    // Pick up the actual DPI here: when the window is created it is not yet reliably known (the
+    // window is not attached to any monitor at that point), and no WM_DPICHANGED arrives in that
+    // case. Without this, window size and layout drift apart -- the window is sized for 96 dpi
+    // but drawn for 120.
     if (!laying_out_) {
         const UINT real = GetDpiForWindow(hwnd_);
         if (real && real != dpi_) {
@@ -381,8 +380,8 @@ void MainWindow::set_status(const std::wstring& text, bool error) {
 }
 
 void MainWindow::update_device_list(const hidpp::Snapshot& snap) {
-    // Nur neu aufbauen, wenn sich die Liste wirklich geaendert hat -- sonst klappt die
-    // Combobox bei jedem Tick zu.
+    // Only rebuild if the list has really changed -- otherwise the combo box closes on every
+    // tick.
     const int have = ComboBox_GetCount(combo_);
     bool same = have == static_cast<int>(snap.devices.size());
     if (same) {
@@ -440,7 +439,7 @@ void MainWindow::update_device_view(const hidpp::Snapshot& snap) {
     show_mouse_panel(!keyboard);
     show_keyboard_panel(keyboard);
 
-    // Kopfzeile: Verbindung, Betriebsmodus, Akku.
+    // Header line: connection, operating mode, battery.
     std::wstring detail = m->connected ? L"verbunden" : L"nicht verbunden";
     detail += L"  ·  ";
     detail += hidpp::onboard_mode_text(m->info.onboard);
@@ -448,8 +447,8 @@ void MainWindow::update_device_view(const hidpp::Snapshot& snap) {
         wchar_t buf[64];
         swprintf(buf, 64, L"  ·  Akku %u %%", m->info.battery_percent);
         detail += buf;
-        // Der Ladezustand kommt nur dazu, wenn er etwas aussagt -- "Akku 84 % (Akku)"
-        // waere nur Rauschen.
+        // The charge state is only added if it says something -- "Battery 84 % (battery)" would
+        // just be noise.
         if (m->info.charge != hidpp::ChargeState::Discharging) {
             detail += L" (";
             detail += hidpp::charge_state_text(m->info.charge);
@@ -487,7 +486,7 @@ void MainWindow::update_device_view(const hidpp::Snapshot& snap) {
 
     if (m->dpi.valid) {
         SendMessageW(slider_, SLM_SETRANGE, m->dpi.min(), m->dpi.max());
-        // Schrittweite des ersten Bereichs als Raster; feiner braucht es die UI nicht.
+        // Step size of the first range as the grid; the UI needs nothing finer.
         uint16_t step = 1;
         for (const auto& s : m->dpi.segments) if (s.step) { step = s.step; break; }
         SendMessageW(slider_, SLM_SETSTEP, step, 0);
@@ -515,9 +514,9 @@ void MainWindow::update_device_view(const hidpp::Snapshot& snap) {
     updating_ = false;
 }
 
-// Die Auswahl gilt auch fuer Tray-Menue und Tooltip, nicht nur fuers Fenster. Beim Start mit
-// --tray laeuft update_device_list() nicht -- ohne das hier bliebe current() leer und das
-// Tray-Menue ohne Schnellwahl, bis man das Fenster einmal oeffnet.
+// The selection also applies to the tray menu and tooltip, not just to the window. When
+// started with --tray, update_device_list() does not run -- without this, current() would stay
+// empty and the tray menu would lack its presets until the window is opened once.
 void MainWindow::sync_current_key(const hidpp::Snapshot& snap) {
     if (snap.find(current_key_)) return;
     current_key_ = snap.devices.empty() ? std::wstring() : snap.devices.front().key;
@@ -536,9 +535,9 @@ void MainWindow::update_tray_tip() {
     tray_.set_tip(tip);
 }
 
-// Gespeicherte Werte an den Manager reichen, sobald ein Geraet zum ersten Mal auftaucht.
-// Ohne das wuerde beim Programmstart nichts wiederhergestellt -- die Einstellungen waeren
-// zwar geladen, kaemen aber nie beim Geraet an.
+// Pass saved values to the manager as soon as a device shows up for the first time. Without
+// this nothing would be restored at program start -- the settings would be loaded but never
+// reach the device.
 void MainWindow::prime_desired(const hidpp::Snapshot& snap) {
     for (const auto& d : snap.devices) {
         if (!d.connected || d.key.empty() || d.key[0] == L'?') continue;
@@ -552,19 +551,19 @@ void MainWindow::prime_desired(const hidpp::Snapshot& snap) {
     }
 }
 
-// Hat der Manager von sich aus in den Host-Modus geschaltet (weil das Geraet die
-// Signalrate sonst verweigert), muss das in die Einstellungen -- sonst waere es nach dem
-// naechsten Start vergessen und die Rate ginge wieder nicht.
+// If the manager has switched to host mode on its own (because the device refuses the report
+// rate otherwise), that has to go into the settings -- otherwise it would be forgotten after
+// the next start and the rate would fail again.
 void MainWindow::sync_host_mode(const hidpp::Snapshot& snap) {
     for (const auto& d : snap.devices) {
-        // Bewusst ohne connected-Pruefung: hier wird nur ein Merker gespeichert, und ein
-        // Funkgeraet kann zwischen zwei Ticks als getrennt gelten, obwohl der Befehl eben
-        // noch durchging.
+        // Deliberately without checking connected: this only saves a marker, and a wireless device
+        // may count as disconnected between two ticks even though the command has just gone
+        // through.
         //
-        // Nur true schreiben: der Manager nimmt host_mode nie von sich aus zurueck. Ein false
-        // im Schnappschuss heisst deshalb nur, dass set_desired() aus prime_desired() noch in
-        // der Queue steckt -- das abzuspeichern loeschte den Merker, bis der naechste
-        // Schnappschuss ihn wieder setzt, und ein Ende dazwischen verloere ihn ganz.
+        // Only write true: the manager never reverts host_mode on its own. A false in the snapshot
+        // therefore only means that set_desired() from prime_desired() is still in the queue --
+        // saving that would erase the marker until the next snapshot sets it again, and an exit in
+        // between would lose it altogether.
         if (d.key.empty() || d.key[0] == L'?' || !d.host_mode_forced) continue;
         auto ds = settings_.device(d.key);
         if (ds.host_mode) continue;
@@ -577,23 +576,23 @@ void MainWindow::on_snapshot() {
     snap_ = manager_.snapshot();
     if (!snap_) return;
 
-    // Wunschwerte muessen auch im Infobereich durchgereicht werden -- das ist die
-    // Wiederherstellung nach Reconnect und haengt nicht am Fenster.
+    // Desired values have to be passed on in the notification area as well -- that is the
+    // restoration after a reconnect and does not depend on the window.
     prime_desired(*snap_);
     sync_host_mode(*snap_);
     sync_current_key(*snap_);
     update_tray_tip();
 
-    // Liegt ghub-lite im Tray, sieht niemand hin: dann kein Neuaufbau der Geraeteliste,
-    // keine dreissig MoveWindow-Aufrufe. Beim Wiederanzeigen holt toggle_window() das nach.
+    // While ghub-lite sits in the tray nobody is looking: so no rebuilding of the device list, no
+    // thirty MoveWindow calls. toggle_window() catches up when the window is shown again.
     if (!IsWindowVisible(hwnd_)) return;
 
     update_device_list(*snap_);
     update_device_view(*snap_);
 
-    // Nur uebernehmen, wenn der Manager etwas Neues zu sagen hat. Sonst wuerde jeder Tick
-    // dieselbe alte Meldung erneut setzen und dabei kurzlebige Rueckmeldungen wie
-    // "G1 → Strg+Umschalt+F13" nach wenigen Sekunden wegwischen.
+    // Only take it over if the manager has something new to say. Otherwise every tick would set
+    // the same old message again and, after a few seconds, wipe short-lived feedback such as
+    // "G1 → Ctrl+Shift+F13".
     if (!snap_->status.empty()) {
         if (snap_->status != last_manager_status_) {
             last_manager_status_ = snap_->status;
@@ -623,19 +622,19 @@ void MainWindow::commit_dpi(int value) {
     const uint16_t snapped = m->dpi.snap(value);
     set_dpi_fields(snapped);
 
-    // Kein set_desired hier: der Manager traegt den gesetzten Wert selbst in den
-    // Wunschzustand ein. Ein set_desired wuerde die ganze Struktur ersetzen und dabei
-    // Dinge ueberschreiben, die nur der Manager kennt -- etwa einen gerade erzwungenen
-    // Host-Modus. set_desired ist ausschliesslich fuer prime_desired() beim Start da.
+    // No set_desired here: the manager enters the value into the desired state itself. A
+    // set_desired would replace the whole structure and overwrite things only the manager
+    // knows -- such as a host mode that has just been forced. set_desired exists solely for
+    // prime_desired() at startup.
     manager_.set_dpi(current_key_, snapped);
     auto ds = settings_.device(current_key_);
     ds.dpi = snapped;
     settings_.set_device(current_key_, ds);
 }
 
-// Aus dem Zahlenfeld nur bei echter Aenderung senden. EN_KILLFOCUS kommt auch bei jedem
-// Alt-Tab -- ein unveraenderter Wert soll weder schreiben noch die Statuszeile ueberschreiben.
-// Leeres oder gleichwertiges Feld: auf den aktuellen Wert zuruecksetzen.
+// Only send from the number field on a real change. EN_KILLFOCUS also arrives on every
+// Alt-Tab -- an unchanged value should neither be written nor overwrite the status line.
+// Empty or equivalent field: reset to the current value.
 void MainWindow::commit_dpi_field() {
     const hidpp::DeviceState* m = current();
     if (!m || !m->dpi.valid) return;
@@ -666,11 +665,11 @@ void MainWindow::load_gkey_bindings() {
     }
 }
 
-// Kommt vom Verteiler-Thread des Managers ueber PostMessage -- hier laeuft es auf dem
-// UI-Thread, wo auch die Belegungstabelle liegt.
+// Comes from the manager's dispatcher thread through PostMessage -- here it runs on the UI
+// thread, which is also where the assignment table lives.
 void MainWindow::on_gkey_pressed(uint8_t gkey, uint32_t unit_id) {
-    // Nach Unit-ID suchen, nicht nach der Auswahl in der Combobox: die Tasten sollen auch
-    // wirken, wenn gerade die Maus ausgewaehlt ist oder das Fenster im Tray liegt.
+    // Look it up by unit ID, not by the selection in the combo box: the keys should also work
+    // while the mouse is selected or the window sits in the tray.
     wchar_t key[16];
     swprintf(key, 16, L"%08X", unit_id);
 
@@ -685,8 +684,8 @@ void MainWindow::on_gkey_pressed(uint8_t gkey, uint32_t unit_id) {
         return;
     }
 
-    // Rueckmeldung in der Statuszeile: sonst laesst sich nicht unterscheiden, ob die Taste
-    // nicht ankam oder die Kombination beim Ziel nichts bewirkt.
+    // Feedback in the status line: otherwise there is no telling whether the key did not arrive
+    // or the combination has no effect at its target.
     const bool ok = app::send(k);
     swprintf(msg, 160, ok ? L"G%u → %s" : L"G%u → %s (Senden fehlgeschlagen)",
              gkey, app::to_display(k).c_str());
@@ -709,7 +708,7 @@ void MainWindow::on_gkey_captured(uint8_t gkey) {
         swprintf(msg, 128, L"G%u belegt mit %s.", gkey, app::to_display(gkeys_.captured()).c_str());
     set_status(msg, false);
 
-    // Ohne aktiven Software-Modus wuerde die frische Belegung stillschweigend nichts tun.
+    // Without active software mode the fresh assignment would silently do nothing.
     if (!ds.gkeys_active && !ds.gkeys[gkey - 1].empty())
         set_status(std::wstring(msg) + L" Noch nicht aktiv — Haken unten setzen.", true);
 }
@@ -719,16 +718,16 @@ void MainWindow::toggle_window(bool show) {
         ShowWindow(hwnd_, SW_SHOW);
         ShowWindow(hwnd_, SW_RESTORE);
         SetForegroundWindow(hwnd_);
-        // Waehrend das Fenster im Tray lag, wurde die Anzeige nicht mitgefuehrt -- jetzt
-        // einmal aus dem letzten Schnappschuss nachziehen, damit nichts Veraltetes steht.
+        // While the window was in the tray, the display was not kept up to date -- catch up once
+        // from the last snapshot now so that nothing stale is shown.
         if (snap_) {
             update_device_list(*snap_);
             update_device_view(*snap_);
         }
-        // Nur einen Tick, keinen vollen Scan: der leert die Geraeteliste, und eine gerade
-        // schlafende Maus kaeme als namenloser Platzhalter zurueck. An- und Abstecken meldet
-        // WM_DEVICECHANGE ohnehin. Voll nur, wenn noch gar nichts gefunden ist -- dann ist
-        // das Oeffnen des Fensters der natuerliche "nochmal suchen"-Knopf.
+        // Only a tick, not a full scan: that empties the device list, and a mouse that happens to
+        // be asleep would come back as a nameless placeholder. Plugging and unplugging is reported
+        // by WM_DEVICECHANGE anyway. Full only if nothing has been found at all yet -- then opening
+        // the window is the natural "search again" button.
         manager_.refresh(!snap_ || snap_->devices.empty());
     } else {
         ShowWindow(hwnd_, SW_HIDE);
@@ -775,17 +774,17 @@ void MainWindow::show_tray_menu() {
 
     POINT pt{};
     GetCursorPos(&pt);
-    // Ohne SetForegroundWindow bleibt das Menue offen stehen, wenn man daneben klickt.
+    // Without SetForegroundWindow the menu stays open when clicking next to it.
     SetForegroundWindow(hwnd_);
     TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, pt.x, pt.y, 0, hwnd_, nullptr);
     PostMessageW(hwnd_, WM_NULL, 0, 0);
     DestroyMenu(menu);
 }
 
-// Gemeinsamer Ausstieg fuer WM_DESTROY und WM_ENDSESSION. Mehrfach aufrufbar: alle drei
-// Schritte tun beim zweiten Mal nichts mehr.
+// Common exit for WM_DESTROY and WM_ENDSESSION. May be called more than once: the second time
+// round all three steps do nothing any more.
 void MainWindow::shutdown_devices() {
-    gkeys_.cancel_capture();   // Hook nie haengen lassen
+    gkeys_.cancel_capture();   // never leave the hook in place
     manager_.stop();
     tray_.remove();
 }
@@ -795,12 +794,12 @@ void MainWindow::paint(HDC dc) {
     GetClientRect(hwnd_, &rc);
     FillRect(dc, &rc, theme_.bg_brush());
 
-    // Trennlinien zwischen den Abschnitten: an den Kopfzeilen ausgerichtet.
+    // Separator lines between the sections: aligned to the headings.
     HPEN pen = CreatePen(PS_SOLID, 1, theme_.colors().border);
     HGDIOBJ old = SelectObject(dc, pen);
     const int pad = dip(kPad);
-    // Nur ueber sichtbaren Kopfzeilen: die des anderen Panels stehen noch an ihrer alten
-    // Stelle und wuerden sonst eine Linie mitten durch die Liste ziehen.
+    // Only above visible headings: those of the other panel are still at their old position and
+    // would otherwise draw a line right through the list.
     for (HWND head : {head_dpi_, head_rate_, head_gkeys_}) {
         if (!IsWindowVisible(head)) continue;
         RECT hr{};
@@ -827,8 +826,8 @@ LRESULT CALLBACK MainWindow::wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 }
 
 LRESULT MainWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
-    // Registrierte Nachricht, also kein case-Label. Kommt nach jedem Neustart des Explorers;
-    // ohne Neuanlegen waere das Symbol weg und ein ins Tray gelegtes Fenster unerreichbar.
+    // A registered message, hence no case label. Arrives after every restart of Explorer; without
+    // re-adding it the icon would be gone and a window put into the tray unreachable.
     if (taskbar_created_ && msg == taskbar_created_) {
         KillTimer(hwnd_, kTrayRetryTimer);
         if (!tray_.restore()) {
@@ -840,7 +839,7 @@ LRESULT MainWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
 
     switch (msg) {
         case WM_CREATE: {
-            // Auf An-/Abstecken von HID-Geraeten lauschen.
+            // Listen for HID devices being plugged in and unplugged.
             GUID hid_guid{};
             HidD_GetHidGuid(&hid_guid);
             DEV_BROADCAST_DEVICEINTERFACE_W filter{};
@@ -899,7 +898,7 @@ LRESULT MainWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             dpi_ = HIWORD(wp);
             rebuild_fonts();
             apply_fonts();
-            // Nur die vorgeschlagene Position uebernehmen, die Groesse rechnen wir selbst.
+            // Only adopt the suggested position, we compute the size ourselves.
             resize_to_design(reinterpret_cast<const RECT*>(lp));
             return 0;
         }
@@ -913,7 +912,7 @@ LRESULT MainWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
 
         case WM_APP_GKEY:
-            // Nur die steigende Flanke loest aus; das Loslassen interessiert nicht.
+            // Only the rising edge triggers; the release is of no interest.
             if (HIWORD(wp) != 0)
                 on_gkey_pressed(static_cast<uint8_t>(LOWORD(wp)), static_cast<uint32_t>(lp));
             return 0;
@@ -950,7 +949,7 @@ LRESULT MainWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
 
         case WM_DEVICECHANGE:
             if (wp == DBT_DEVICEARRIVAL || wp == DBT_DEVICEREMOVECOMPLETE) {
-                // Ereignisse kommen in Schueben; einmal nachlaufend sammeln.
+                // Events arrive in bursts; collect them once, trailing.
                 SetTimer(hwnd_, kDeviceChangeTimer, 700, nullptr);
             }
             return TRUE;
@@ -963,7 +962,7 @@ LRESULT MainWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 if (tray_.restore()) {
                     KillTimer(hwnd_, kTrayRetryTimer);
                 } else if (++tray_retries_ >= kTrayRetryCount) {
-                    // Aufgeben -- aber nicht unsichtbar weiterlaufen.
+                    // Give up -- but do not keep running invisibly.
                     KillTimer(hwnd_, kTrayRetryTimer);
                     if (!IsWindowVisible(hwnd_)) toggle_window(true);
                 }
@@ -986,7 +985,7 @@ LRESULT MainWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 commit_dpi_field();
                 return 0;
             }
-            // Enter: IsDialogMessage macht daraus IDOK, weil es keinen Standardknopf gibt.
+            // Enter: IsDialogMessage turns it into IDOK because there is no default button.
             if (id == IDOK) {
                 if (GetFocus() == edit_) commit_dpi_field();
                 return 0;
@@ -1021,8 +1020,8 @@ LRESULT MainWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
                     auto ds = settings_.device(m->key);
                     ds.gkeys_active = on;
                     settings_.set_device(m->key, ds);
-                    // set_gkey_active traegt den Wunsch selbst ein -- kein set_desired,
-                    // das wuerde den uebrigen Wunschzustand ueberschreiben.
+                    // set_gkey_active enters the desired value itself -- no set_desired, that would
+                    // overwrite the rest of the desired state.
                     manager_.set_gkey_active(current_key_, on);
                 }
                 return 0;
@@ -1061,10 +1060,10 @@ LRESULT MainWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             return TRUE;
 
         case WM_ENDSESSION:
-            // Nach dieser Nachricht beendet Windows den Prozess, ohne dass noch WM_DESTROY
-            // kommt. Ohne Aufraeumen hier blieben Host-Modus und G-Tasten-Software-Modus
-            // bei jedem Abmelden und Herunterfahren stehen -- wie nach Stop-Process -Force.
-            // Kein Deadlock beim Warten auf den Worker: er und die Verteiler posten nur.
+            // After this message Windows ends the process without WM_DESTROY ever arriving. Without
+            // cleaning up here, host mode and G-key software mode would be left in place on every
+            // logoff and shutdown -- as after Stop-Process -Force. No deadlock while waiting for
+            // the worker: it and the dispatchers only post.
             if (wp) {
                 ShutdownBlockReasonCreate(hwnd_, L"ghub-lite stellt die Geräte zurück …");
                 shutdown_devices();

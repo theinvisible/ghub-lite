@@ -17,12 +17,12 @@ bool RatePanel::owns(HWND h) const {
 }
 
 LRESULT RatePanel::custom_draw(const NMCUSTOMDRAW& cd, const Theme& theme) const {
-    // Hell zeichnet das Theme die Beschriftung richtig -- dort nichts anfassen.
+    // In light mode the theme draws the label correctly -- leave it alone there.
     if (!theme.dark() || cd.dwDrawStage != CDDS_PREPAINT) return CDRF_DODEFAULT;
 
-    // Selbst oeffnen: GetWindowTheme() liefert fuer diese Knoepfe gemessen null. Das Oeffnen
-    // am Fenster uebernimmt dessen DarkMode_Explorer aus SetWindowTheme, der Kreis bleibt
-    // also dunkel.
+    // Open it ourselves: measured, GetWindowTheme() returns null for these buttons. Opening it on
+    // the window picks up its DarkMode_Explorer from SetWindowTheme, so the circle stays
+    // dark.
     HWND b = cd.hdr.hwndFrom;
     const UINT dpi = GetDpiForWindow(b);
     HTHEME th = OpenThemeDataForDpi(b, L"Button", dpi);
@@ -39,7 +39,7 @@ LRESULT RatePanel::custom_draw(const NMCUSTOMDRAW& cd, const Theme& theme) const
                                                    : RBS_UNCHECKEDNORMAL;
     if (Button_GetCheck(b) == BST_CHECKED) state += RBS_CHECKEDNORMAL - RBS_UNCHECKEDNORMAL;
 
-    // Den Kreis weiter vom Theme: der ist im Dark Mode richtig und passt zu den Checkboxen.
+    // Leave the circle to the theme: it is right in dark mode and matches the check boxes.
     SIZE glyph{};
     GetThemePartSize(th, dc, BP_RADIOBUTTON, state, nullptr, TS_DRAW, &glyph);
     RECT g{rc.left, rc.top + (rc.bottom - rc.top - glyph.cy) / 2, 0, 0};
@@ -59,7 +59,7 @@ LRESULT RatePanel::custom_draw(const NMCUSTOMDRAW& cd, const Theme& theme) const
     constexpr UINT kFmt = DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX;
     DrawTextW(dc, label, -1, &text, kFmt);
 
-    // Fokusrahmen wie beim Original nur, wenn Windows gerade Tastatur-Hinweise zeigt.
+    // Focus rectangle as in the original, only while Windows is showing keyboard cues.
     const auto ui_state = static_cast<UINT>(SendMessageW(b, WM_QUERYUISTATE, 0, 0));
     if ((cd.uItemState & CDIS_FOCUS) && !(ui_state & UISF_HIDEFOCUS)) {
         RECT fr = text;
@@ -79,8 +79,8 @@ void RatePanel::create(HWND parent, HINSTANCE inst, int first_id) {
     first_id_ = first_id;
     buttons_.clear();
     for (size_t i = 0; i < kMaxButtons; ++i) {
-        // WS_GROUP nur auf dem ersten Knopf: damit fasst Windows die Reihe als eine
-        // Radiogruppe auf und die Pfeiltasten wandern sauber durch.
+        // WS_GROUP only on the first button: that makes Windows treat the row as one radio group,
+        // and the arrow keys move through it cleanly.
         const DWORD style = WS_CHILD | BS_AUTORADIOBUTTON | (i == 0 ? WS_GROUP | WS_TABSTOP : 0);
         HWND b = CreateWindowExW(0, L"Button", L"", style, 0, 0, 10, 10, parent,
                                  reinterpret_cast<HMENU>(static_cast<INT_PTR>(first_id + static_cast<int>(i))),
@@ -90,7 +90,7 @@ void RatePanel::create(HWND parent, HINSTANCE inst, int first_id) {
 }
 
 void RatePanel::set_rates(const std::vector<uint16_t>& rates_hz, uint16_t current_hz) {
-    // Absteigend anzeigen: die schnellste Rate zuerst, so wie man sie auch sucht.
+    // Show in descending order: the fastest rate first, the way one looks for it.
     rates_ = rates_hz;
     for (size_t i = 0; i + 1 < rates_.size(); ++i)
         for (size_t j = i + 1; j < rates_.size(); ++j)

@@ -40,8 +40,8 @@ bool ghub_processes_running() {
 
 namespace {
 
-// Wie lange auf ein Ping gewartet wird. Ein verbundenes Geraet antwortet in wenigen
-// Millisekunden; der Wert begrenzt vor allem, wie lange ein leerer Steckplatz kostet.
+// How long to wait for a ping. A connected device answers within a few milliseconds; the
+// value mainly limits how much an empty slot costs.
 constexpr unsigned kPingTimeoutMs = 400;
 constexpr unsigned kTickMs = 4000;
 
@@ -53,9 +53,9 @@ struct Command {
     Desired desired{};
 };
 
-// Was der Verteiler-Thread braucht, um eine G-Tasten-Meldung zu deuten. Bewusst eine
-// eigene, kleine Struktur: der Verteiler laeuft nicht auf dem Worker-Thread und darf
-// deshalb die Geraeteliste nicht anfassen.
+// What the dispatcher thread needs to interpret a G-key report. Deliberately a small struct
+// of its own: the dispatcher does not run on the worker thread and therefore must not touch
+// the device list.
 struct GKeyWatch {
     uint8_t  dev_index = 0;
     uint8_t  feature_index = 0;
@@ -63,9 +63,9 @@ struct GKeyWatch {
     uint16_t last_mask = 0;
 };
 
-// Ein geoeffneter Empfaenger bzw. ein direkt angeschlossenes Geraet, samt der darauf
-// gefundenen HID++-Geraete. Die Device-Objekte halten den Feature-Cache -- sie bleiben
-// deshalb ueber Ticks hinweg am Leben.
+// An open receiver or a directly attached device, together with the HID++ devices found on
+// it. The Device objects hold the feature cache -- that is why they stay alive across
+// ticks.
 struct EndpointCtx {
     HidppEndpoint ep;
     std::unique_ptr<Channel> channel;
@@ -79,13 +79,13 @@ struct Manager::Impl {
     UINT notify_msg  = 0;
     UINT gkey_msg    = 0;
 
-    // Wird vom Verteiler-Thread gelesen und geschrieben, vom Worker gepflegt.
+    // Read and written by the dispatcher thread, maintained by the worker.
     std::mutex gkey_mtx;
-    std::map<std::wstring, std::vector<GKeyWatch>> gkey_watches;   // nach Endpunkt
+    std::map<std::wstring, std::vector<GKeyWatch>> gkey_watches;   // by endpoint
 
-    // Laeuft auf dem Verteiler-Thread des Kanals, nicht auf dem Worker.
+    // Runs on the channel's dispatcher thread, not on the worker.
     void on_notification(const std::wstring& endpoint_key, const uint8_t* data, size_t len) {
-        std::vector<std::pair<uint8_t, bool>> edges;   // (Taste 1..n, gedrueckt)
+        std::vector<std::pair<uint8_t, bool>> edges;   // (key 1..n, pressed)
         uint32_t unit_id = 0;
         {
             std::lock_guard<std::mutex> lock(gkey_mtx);
@@ -96,8 +96,8 @@ struct Manager::Impl {
                 uint16_t mask = 0;
                 if (!decode_gkey_event(data, len, w.dev_index, w.feature_index, &mask)) continue;
 
-                // Die Tastatur schickt bei jeder Aenderung den vollstaendigen Zustand.
-                // Flanken entstehen erst im Vergleich mit der vorigen Maske.
+                // The keyboard sends the complete state on every change. Edges only emerge from the
+                // comparison with the previous mask.
                 const uint16_t changed = static_cast<uint16_t>(mask ^ w.last_mask);
                 w.last_mask = mask;
                 unit_id = w.unit_id;
@@ -127,8 +127,8 @@ struct Manager::Impl {
     mutable std::mutex snap_mtx;
     std::shared_ptr<const Snapshot> snap = std::make_shared<Snapshot>();
 
-    std::map<std::wstring, EndpointCtx> endpoints;   // nach parent_id
-    std::map<std::wstring, Desired> desired;         // nach Unit-Key
+    std::map<std::wstring, EndpointCtx> endpoints;   // by parent_id
+    std::map<std::wstring, Desired> desired;         // by unit key
     std::vector<DeviceState> devices;
 
     void push(Command c) {
@@ -139,8 +139,8 @@ struct Manager::Impl {
         cv.notify_one();
     }
 
-    // Fuer Quit: beim Abmelden laeuft die Uhr, angesammelte Kommandos duerfen das
-    // Zuruecksetzen der Geraete nicht verzoegern.
+    // For Quit: the clock is ticking during logoff, queued-up commands must not delay
+    // resetting the devices.
     void push_front(Command c) {
         {
             std::lock_guard<std::mutex> lock(mtx);
@@ -157,8 +157,8 @@ struct Manager::Impl {
     std::wstring last_status;
     bool last_status_error = false;
 
-    // Ein leerer Text bedeutet "nichts Neues zu melden" -- dann bleibt die letzte Meldung
-    // stehen, statt vom naechsten Leerlauf-Tick weggewischt zu werden.
+    // An empty text means "nothing new to report" -- the last message then stays in place
+    // instead of being wiped by the next idle tick.
     void publish(std::wstring status, bool is_error, bool busy) {
         if (status.empty()) {
             status = last_status;
@@ -168,7 +168,7 @@ struct Manager::Impl {
             last_status_error = is_error;
         }
 
-        // Den erzwungenen Host-Modus mitgeben, damit die Oberflaeche ihn speichern kann.
+        // Pass the forced host mode along so that the UI can save it.
         for (auto& d : devices) {
             auto it = desired.find(d.key);
             d.host_mode_forced = it != desired.end() && it->second.host_mode;
@@ -187,9 +187,9 @@ struct Manager::Impl {
         if (notify_hwnd) PostMessageW(notify_hwnd, notify_msg, 0, 0);
     }
 
-    // ghub_processes_running() legt einen Schnappschuss *aller* Systemprozesse an. Das bei
-    // jedem Publish zu tun ist der teuerste Einzelposten im Leerlauf -- und G HUB startet
-    // und stoppt nicht im Sekundentakt.
+    // ghub_processes_running() takes a snapshot of *all* system processes. Doing that on every
+    // publish is the single most expensive item when idle -- and G HUB does not start and stop
+    // every second.
     ULONGLONG ghub_checked_at = 0;
     bool ghub_running_flag = false;
 
@@ -202,12 +202,12 @@ struct Manager::Impl {
         return ghub_running_flag;
     }
 
-    // Warum wurde nichts gefunden? Wird in die Statuszeile durchgereicht, damit man den
-    // Unterschied zwischen "kein Empfaenger da" und "Kanal laesst sich nicht oeffnen" sieht.
+    // Why was nothing found? Passed through to the status line so that one can tell "no
+    // receiver present" from "channel cannot be opened".
     size_t last_endpoint_count = 0;
     std::wstring last_open_error;
 
-    // Endpunkte mit der Wirklichkeit abgleichen: neue oeffnen, verschwundene wegwerfen.
+    // Reconcile endpoints with reality: open new ones, drop those that have vanished.
     void sync_endpoints() {
         auto found = find_endpoints(kVendorLogitech);
         last_endpoint_count = found.size();
@@ -216,11 +216,11 @@ struct Manager::Impl {
         std::map<std::wstring, HidppEndpoint> by_key;
         for (auto& ep : found) by_key[ep.long_col.parent_id] = ep;
 
-        // Auch einen Kanal mit gleichem Schluessel wegwerfen, wenn er tot ist: am selben
-        // USB-Port bleibt die parent_id nach dem Umstecken gleich. Fallen Abziehen und
-        // Anstecken in dasselbe Sammelfenster von WM_DEVICECHANGE, saehe der Abgleich sonst
-        // nur "unveraendert" und behielte die toten Handles. Die Schleife darunter oeffnet
-        // neu -- mit frischem Feature-Cache, was nach dem Umstecken ohnehin richtig ist.
+        // Also drop a channel with the same key if it is dead: on the same USB port the
+        // parent_id stays the same after replugging. If unplugging and plugging in fall into
+        // the same WM_DEVICECHANGE collection window, the comparison would otherwise only
+        // see "unchanged" and keep the dead handles. The loop below reopens it -- with a
+        // fresh feature cache, which is the right thing after replugging anyway.
         for (auto it = endpoints.begin(); it != endpoints.end();) {
             const auto found_it = by_key.find(it->first);
             const bool gone  = found_it == by_key.end();
@@ -236,7 +236,7 @@ struct Manager::Impl {
             ctx.ep = ep;
             ctx.channel = std::make_unique<Channel>();
             std::wstring err;
-            if (!ctx.channel->open(ep, &err)) {   // z.B. exklusiv belegt
+            if (!ctx.channel->open(ep, &err)) {   // e.g. opened exclusively by someone else
                 last_open_error = err;
                 continue;
             }
@@ -256,17 +256,17 @@ struct Manager::Impl {
         return L"Empfänger erreichbar, aber kein gepaartes Gerät mit DPI oder Signalrate.";
     }
 
-    // Volles Abklopfen aller Steckplaetze. Teuer, deshalb nur beim Start, bei
-    // WM_DEVICECHANGE und auf ausdrueckliche Anforderung.
+    // Full probing of all slots. Expensive, hence only at startup, on WM_DEVICECHANGE and on
+    // explicit request.
     void full_scan() {
         sync_endpoints();
         devices.clear();
 
         for (auto& [key, ctx] : endpoints) {
-            // Erst alle Steckplaetze abklopfen. Ein leerer Platz wird vom Empfaenger prompt
-            // mit 0x08 quittiert -- eine Zeitueberschreitung heisst deshalb nicht "leer",
-            // sondern "da ist etwas, das gerade nicht funkt". Das gilt aber nur, solange der
-            // Empfaenger ueberhaupt antwortet; sonst entstuenden lauter Phantomgeraete.
+            // Probe all slots first. The receiver promptly acknowledges an empty slot with 0x08 --
+            // so a timeout does not mean "empty" but "there is something that is not transmitting
+            // right now". That only holds as long as the receiver answers at all, though;
+            // otherwise we would end up with nothing but phantom devices.
             std::map<uint8_t, Device::SlotState> states;
             bool receiver_talks = false;
             for (int slot = 0; slot <= kMaxPairedSlot; ++slot) {
@@ -288,10 +288,10 @@ struct Manager::Impl {
                 st.endpoint_key = key;
 
                 if (state != Device::SlotState::Awake) {
-                    // Gepaart, aber gerade nicht erreichbar: als bekanntes, getrenntes Geraet
-                    // fuehren statt es zu verschweigen. Sobald es aufwacht, fuellt tick() die
-                    // Daten nach und wendet die Wunschwerte an. Bis dahin steht ein
-                    // vorlaeufiger Schluessel drin -- die Unit-ID gibt nur das wache Geraet her.
+                    // Paired but currently unreachable: list it as a known, disconnected device
+                    // instead of hiding it. As soon as it wakes up, tick() fills in the data and
+                    // applies the desired values. Until then it carries a provisional key -- only
+                    // an awake device reveals its unit ID.
                     st.connected = false;
                     st.info.name = L"Gerät (schläft)";
                     st.key = L"?" + std::to_wstring(index);
@@ -307,10 +307,10 @@ struct Manager::Impl {
         rebuild_gkey_watches();
     }
 
-    // Alles vom wachen Geraet einlesen -- Name, Bereiche, Faehigkeiten. Nur beim Verbinden
-    // aufrufen: das kostet rund ein Dutzend HID++-Runden, und nichts davon aendert sich
-    // im laufenden Betrieb. false, wenn das Geraet keine der Faehigkeiten hat, um die es
-    // uns geht (der Empfaenger auf 0xFF etwa).
+    // Read everything from the awake device -- name, ranges, capabilities. Only call this on
+    // connect: it costs about a dozen HID++ round trips, and none of it changes during
+    // operation. false if the device has none of the capabilities we care about (the receiver
+    // at 0xFF, for example).
     bool load_details(Device& dev, DeviceState& st) {
         read_device_info(dev, &st.info);
         st.key = st.info.unit_key();
@@ -318,17 +318,17 @@ struct Manager::Impl {
         read_rate(dev, st.wireless, &st.rate);
         read_gkeys(dev, &st.gkeys);
 
-        // Der Geraetetyp ergibt sich aus dem, was das Geraet kann, nicht aus dem Namen.
+        // The device type follows from what the device can do, not from its name.
         if (st.dpi.valid)        st.kind = DeviceKind::Mouse;
         else if (st.gkeys.valid) st.kind = DeviceKind::Keyboard;
 
-        // Hat alles geklappt, was das Geraet laut Feature-Tabelle koennen muesste? Nur dann
-        // darf der Tick sich das erneute Lesen sparen. dev.has() geht ueber den
-        // Feature-Cache und kostet nach dem ersten Mal nichts.
-        // Name plus mindestens eine Faehigkeit: reisst beim Aufwachen eine Abfrage ab,
-        // fehlt in aller Regel beides, und der naechste Tick holt es nach.
-        // Die Unit-ID gehoert dazu: ohne sie heisst das Geraet "00000000", und Einstellungen
-        // wie Wunschzustand liefen bis zum naechsten Verbinden unter dem falschen Schluessel.
+        // Did everything work that the device should support according to its feature table?
+        // Only then may the tick skip reading it again. dev.has() goes through the feature
+        // cache and costs nothing after the first time.
+        // Name plus at least one capability: if a query breaks off while the device is waking
+        // up, usually both are missing, and the next tick catches up.
+        // The unit ID is part of it: without it the device is called "00000000", and settings
+        // as well as the desired state would run under the wrong key until the next connect.
         bool complete = !st.info.name.empty() && st.info.unit_id != 0 &&
                         (st.dpi.valid || st.rate.valid || st.gkeys.valid);
         if (dev.has(kFeatAdjustableDpi) || dev.has(kFeatExtAdjustableDpi))
@@ -342,9 +342,9 @@ struct Manager::Impl {
         return st.dpi.valid || st.rate.valid || st.gkeys.valid;
     }
 
-    // Der guenstige Teil: nur was sich tatsaechlich aendern kann. DPI und Rate muessen
-    // bleiben, weil die DPI-Taste an der Maus und G HUB sie von aussen verstellen.
-    // Akku und Onboard-Modus aendern sich langsam -- die kommen nur alle paar Ticks dran.
+    // The cheap part: only what can actually change. DPI and rate have to stay because the
+    // DPI button on the mouse and G HUB change them from outside. Battery and onboard mode
+    // change slowly -- they only get their turn every few ticks.
     void refresh_dynamic(Device& dev, DeviceState& st, bool slow_turn) {
         if (st.dpi.valid)  read_dpi_current(dev, &st.dpi);
         if (st.rate.valid) read_rate_current(dev, &st.rate);
@@ -367,8 +367,8 @@ struct Manager::Impl {
         }
     }
 
-    // Billige Signatur ueber alles, was die Oberflaeche zeigt. Aendert sie sich nicht,
-    // braucht niemand einen neuen Schnappschuss.
+    // Cheap signature over everything the UI shows. If it does not change, nobody needs a new
+    // snapshot.
     uint64_t view_signature() const {
         uint64_t h = 1469598103934665603ull;
         auto mix = [&h](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
@@ -380,8 +380,8 @@ struct Manager::Impl {
             mix(static_cast<uint64_t>(d.info.onboard));
             mix(static_cast<uint64_t>(d.info.charge));
             mix(std::hash<std::wstring>{}(d.key));
-            // Auch die Faehigkeiten selbst: fuellt sich eine nachgeholte Ratenliste,
-            // muss die Oberflaeche das mitbekommen.
+            // The capabilities themselves, too: when a rate list gets filled in later, the UI
+            // has to notice.
             mix(d.rate.rates_hz.size());
             mix(d.dpi.segments.size());
             mix(d.gkeys.count);
@@ -390,8 +390,8 @@ struct Manager::Impl {
         return h;
     }
 
-    // Die Beobachtungsliste des Verteiler-Threads neu aufbauen. Nur verbundene Geraete mit
-    // G-Tasten stehen drin.
+    // Rebuild the dispatcher thread's watch list. It only contains connected devices with
+    // G-keys.
     void rebuild_gkey_watches() {
         std::map<std::wstring, std::vector<GKeyWatch>> fresh;
         for (const auto& st : devices) {
@@ -406,7 +406,7 @@ struct Manager::Impl {
         gkey_watches.swap(fresh);
     }
 
-    // Sammelurteil ueber den aktuellen Bestand, fuer die Statuszeile.
+    // Overall verdict on the current set of devices, for the status line.
     std::wstring current_status(bool* is_error) const {
         if (devices.empty()) { *is_error = true; return scan_failure_reason(); }
         const bool any_awake = std::any_of(devices.begin(), devices.end(),
@@ -416,15 +416,15 @@ struct Manager::Impl {
                          : L"Gerät gefunden, schläft gerade — kurz bewegen oder drücken.";
     }
 
-    // Guenstiger Durchlauf: nur bekannte Geraete anpingen und die veraenderlichen Werte
-    // auffrischen. Gibt true zurueck, wenn sich der Verbindungszustand geaendert hat.
+    // Cheap pass: only ping known devices and refresh the values that can change. Returns true
+    // if the connection state has changed.
     unsigned tick_count = 0;
     uint64_t last_signature = 0;
 
     bool tick() {
         bool changed = false;
-        // Akku und Onboard-Modus nur etwa einmal pro Minute -- ein Prozentwert, der im
-        // Vier-Sekunden-Takt zappelt, ist ohnehin Augenwischerei.
+        // Battery and onboard mode only about once a minute -- a percentage that twitches every
+        // four seconds is window dressing anyway.
         const bool slow_turn = (tick_count++ % 15) == 0;
         for (auto& st : devices) {
             auto ep_it = endpoints.find(st.endpoint_key);
@@ -439,15 +439,15 @@ struct Manager::Impl {
             if (!st.connected) continue;
 
             if (!was) {
-                // Frisch verbunden: einmal alles lesen, dann die Wunschwerte anwenden.
-                // Das ist der Ersatz fuer das Schreiben ins Onboard-Profil.
+                // Freshly connected: read everything once, then apply the desired values.
+                // This is the substitute for writing to the onboard profile.
                 load_details(*slot_dev, st);
                 apply_desired(*slot_dev, st);
             } else if (!st.details_complete) {
-                // Beim Verbinden ist etwas durchgerutscht -- nachholen, bis es sitzt. Danach
-                // den Wunschzustand erneut anwenden: beim Verbinden fehlte die Faehigkeit,
-                // apply_desired() hat sie deshalb uebersprungen, und bis zum naechsten
-                // Aufwachen kaeme die gespeicherte DPI oder Rate sonst nie an.
+                // Something slipped through on connect -- catch up until it sticks. Then apply
+                // the desired state again: the capability was missing on connect, so
+                // apply_desired() skipped it, and the saved DPI or rate would otherwise not
+                // arrive before the next wake-up.
                 load_details(*slot_dev, st);
                 if (st.details_complete) {
                     apply_desired(*slot_dev, st);
@@ -455,8 +455,8 @@ struct Manager::Impl {
                 }
             } else {
                 refresh_dynamic(*slot_dev, st, slow_turn);
-                // Bei jedem Tick, nicht nur beim erkannten Aufwachen: eine kurze Schlafphase
-                // zwischen zwei Ticks bleibt unbemerkt, loescht aber das Mapping.
+                // On every tick, not just on a detected wake-up: a short sleep between two ticks
+                // goes unnoticed but does erase the mapping.
                 ensure_host_buttons(*slot_dev, st);
             }
         }
@@ -464,11 +464,11 @@ struct Manager::Impl {
         return changed;
     }
 
-    // Im Host-Modus, den ghub-lite selbst haelt, die Daumentasten auf HID 4/5 legen. Sonst ist
-    // z.B. Vorwaerts an der G502 X PLUS tot, solange ghub-lite laeuft -- sie sitzt auf
-    // Position 6, und die Firmware setzt das Mapping nach jedem Aufwachen auf die Identitaet
-    // zurueck. Geschrieben wird nur bei Abweichung; der Normalfall kostet zwei Lese-Aufrufe.
-    // Den Host-Modus von G HUB fassen wir nicht an: dort verwaltet G HUB die Tasten selbst.
+    // In a host mode held by ghub-lite itself, put the thumb buttons on HID 4/5. Otherwise e.g.
+    // Forward on the G502 X PLUS is dead while ghub-lite is running -- it sits at position 6,
+    // and the firmware resets the mapping to the identity after every wake-up. We only write on
+    // a mismatch; the normal case costs two read calls.
+    // We do not touch G HUB's host mode: there G HUB manages the buttons itself.
     void ensure_host_buttons(Device& dev, const DeviceState& st) {
         auto it = desired.find(st.key);
         if (it == desired.end() || !it->second.host_mode) return;
@@ -486,19 +486,18 @@ struct Manager::Impl {
         auto it = desired.find(st.key);
         if (it == desired.end()) return;
 
-        // Zuerst der Modus: im Onboard-Modus lehnt das Geraet setReportRate ab, die
-        // Reihenfolge ist also nicht beliebig.
+        // The mode first: in onboard mode the device rejects setReportRate, so the order is not
+        // arbitrary.
         if (it->second.host_mode && st.info.onboard != OnboardMode::Host) {
             if (set_onboard_mode(dev, OnboardMode::Host, nullptr))
                 st.info.onboard = OnboardMode::Host;
         }
         ensure_host_buttons(dev, st);
 
-        // Nach dem Schreiben nur den aktuellen Wert nachlesen, nicht die ganzen Faehigkeiten:
-        // ein Timeout beim vollen Lesen setzte valid auf false, und weil details_complete
-        // true bleibt, kaeme die Faehigkeit bis zum naechsten Verbinden nicht zurueck. Das
-        // Geraet hat den Schreibbefehl quittiert -- scheitert das Nachlesen, gilt der
-        // geschriebene Wert.
+        // After writing, only read back the current value, not the full capabilities: a timeout
+        // during the full read would set valid to false, and since details_complete stays true,
+        // the capability would not come back until the next connect. The device has
+        // acknowledged the write -- if reading back fails, the written value holds.
         if (it->second.dpi && st.dpi.valid && st.dpi.current != it->second.dpi) {
             if (write_dpi(dev, st.dpi, it->second.dpi, nullptr) && !read_dpi_current(dev, &st.dpi))
                 st.dpi.current = st.dpi.snap(it->second.dpi);
@@ -507,8 +506,8 @@ struct Manager::Impl {
             if (write_rate(dev, st.rate, it->second.rate_hz, nullptr) && !read_rate_current(dev, &st.rate))
                 st.rate.current_hz = it->second.rate_hz;
         }
-        // Der Software-Modus ueberlebt kein Aus/Ein der Tastatur -- nach jeder Wiederkehr
-        // neu setzen, sonst gehen die G-Tasten still auf ihre Onboard-Belegung zurueck.
+        // The software mode does not survive power-cycling the keyboard -- set it again after
+        // every return, otherwise the G-keys silently fall back to their onboard assignment.
         if (it->second.gkeys_active && st.gkeys.valid)
             set_gkey_software_mode(dev, true, nullptr);
     }
@@ -543,8 +542,8 @@ struct Manager::Impl {
             }
 
             case Command::Kind::Refresh: {
-                // Nur wenn sich die Erreichbarkeit geaendert hat, eine neue Meldung setzen --
-                // sonst wuerde ein Tick die letzte Rueckmeldung ("... gesetzt") wegwischen.
+                // Only set a new message if reachability has changed -- otherwise a tick would
+                // wipe the last feedback ("... set").
                 const bool changed = tick();
                 bool err = false;
                 publish(changed ? current_status(&err) : std::wstring(), err, false);
@@ -553,9 +552,9 @@ struct Manager::Impl {
 
             case Command::Kind::SetDesired: {
                 desired[c.key] = c.desired;
-                // Nicht nur merken, sondern gleich herstellen: sonst wirkte der
-                // Wunschzustand erst nach dem naechsten Reconnect, und ein Neustart des
-                // Programms haette die gespeicherten Werte stillschweigend ignoriert.
+                // Do not just remember it, establish it right away: otherwise the desired
+                // state would only take effect after the next reconnect, and restarting the
+                // program would have silently ignored the saved values.
                 DeviceState* st = device_by_key(c.key);
                 if (!st || !st->connected) break;
                 if (Device* dev = device_for(*st)) {
@@ -576,7 +575,7 @@ struct Manager::Impl {
                     publish(L"DPI setzen fehlgeschlagen: " + err, true, false);
                     break;
                 }
-                // Nur den Wert nachlesen, siehe apply_desired().
+                // Only read back the value, see apply_desired().
                 if (!read_dpi_current(*dev, &st->dpi)) st->dpi.current = st->dpi.snap(c.value);
                 desired[c.key].dpi = st->dpi.current;
                 wchar_t msg[80];
@@ -594,10 +593,10 @@ struct Manager::Impl {
                 bool ok = write_rate(*dev, st->rate, c.value, &err);
                 bool switched = false;
 
-                // Gemessen an G502 X PLUS und G815: im Onboard-Modus gehoert die Signalrate
-                // dem Profil im Geraet und setReportRate wird mit 0x02 abgelehnt. Im
-                // Host-Modus geht sie. Also einmal umschalten und erneut versuchen -- das
-                // ist ein reiner Moduswechsel, kein Schreiben in den Profilspeicher.
+                // Measured on the G502 X PLUS and G815: in onboard mode the report rate
+                // belongs to the profile in the device, and setReportRate is rejected with
+                // 0x02. In host mode it works. So switch once and try again -- this is a pure
+                // mode change, not a write to the profile memory.
                 if (!ok && st->info.onboard == OnboardMode::Onboard) {
                     std::wstring mode_err;
                     if (set_onboard_mode(*dev, OnboardMode::Host, &mode_err)) {
@@ -606,7 +605,7 @@ struct Manager::Impl {
                         err.clear();
                         ok = write_rate(*dev, st->rate, c.value, &err);
                         if (!ok) {
-                            // Umsonst umgeschaltet -- dann auch wieder zurueck.
+                            // Switched for nothing -- so switch back as well.
                             set_onboard_mode(*dev, OnboardMode::Onboard, nullptr);
                             st->info.onboard = OnboardMode::Onboard;
                             switched = false;
@@ -622,10 +621,10 @@ struct Manager::Impl {
                 }
                 if (switched) {
                     desired[c.key].host_mode = true;
-                    ensure_host_buttons(*dev, *st);   // sonst waere Vorwaerts ab jetzt tot
+                    ensure_host_buttons(*dev, *st);   // otherwise Forward would be dead from now on
                 }
-                // Nur den Wert nachlesen, siehe apply_desired(). write_rate() hat
-                // supports() geprueft, der Rueckfall ist also eine angebotene Rate.
+                // Only read back the value, see apply_desired(). write_rate() has checked
+                // supports(), so the fallback is a rate the device offers.
                 if (!read_rate_current(*dev, &st->rate)) st->rate.current_hz = c.value;
                 desired[c.key].rate_hz = st->rate.current_hz;
 
@@ -663,8 +662,8 @@ struct Manager::Impl {
 
             case Command::Kind::Quit:
                 for (auto& st : devices) {
-                    // Host-Modus nur dort zuruecknehmen, wo wir ihn selbst gesetzt haben:
-                    // ohne ghub-lite soll das Geraet wieder sein eigenes Profil benutzen.
+                    // Only revert host mode where we set it ourselves: without ghub-lite the
+                    // device should use its own profile again.
                     auto it = desired.find(st.key);
                     const bool host = it != desired.end() && it->second.host_mode;
                     if (!st.gkeys.valid && !host) continue;
@@ -672,13 +671,13 @@ struct Manager::Impl {
                     Device* d = device_for(st);
                     if (!d) continue;
 
-                    // Frisch anpingen statt st.connected zu glauben: das ist bis zu einen Tick
-                    // alt, in beide Richtungen. Eine schlafende Maus nimmt keinen Befehl an und
-                    // bleibt im Host-Modus -- das ist hinnehmbar, weil der Merker in der INI
-                    // steht und der naechste Start denselben Zustand wieder herstellt.
+                    // Ping afresh instead of trusting st.connected: that is up to one tick old, in
+                    // either direction. A sleeping mouse accepts no command and stays in host mode
+                    // -- acceptable, because the marker is in the INI and the next start
+                    // establishes the same state again.
                     if (d->probe(kPingTimeoutMs) != Device::SlotState::Awake) continue;
 
-                    // Software-Modus aus, sonst blieben die G-Tasten tot zurueck.
+                    // Software mode off, otherwise the G-keys would be left dead.
                     if (st.gkeys.valid) set_gkey_software_mode(*d, false, nullptr);
                     if (host) set_onboard_mode(*d, OnboardMode::Onboard, nullptr);
                 }
@@ -700,19 +699,18 @@ struct Manager::Impl {
             }
 
             if (batch.empty()) {
-                // Ein Kanal ist gestorben (Geraet abgezogen), ohne dass WM_DEVICECHANGE einen
-                // Scan ausgeloest hat, der ihn ersetzt -- etwa weil Abziehen und Anstecken im
-                // selben Sammelfenster lagen. Dann selbst neu abgleichen; der Scan wirft den
-                // toten Kanal weg, es bleibt also bei einem Scan.
+                // A channel has died (device unplugged) without WM_DEVICECHANGE having triggered a
+                // scan that replaces it -- for instance because unplugging and plugging in fell into
+                // the same collection window. Then reconcile on our own; the scan drops the dead
+                // channel, so it remains a single scan.
                 if (any_channel_dead()) {
                     handle(Command{Command::Kind::FullScan});
                     continue;
                 }
 
-                // Leerlauf-Tick: Verbindungsstatus pflegen. Publiziert wird nur, wenn sich
-                // an dem, was die Oberflaeche zeigt, wirklich etwas geaendert hat -- sonst
-                // kostet jeder Tick eine Kopie der Geraeteliste, eine Nachricht und einen
-                // kompletten Neuaufbau des Fensters, fuer nichts.
+                // Idle tick: maintain the connection state. We only publish if something the UI
+                // shows has really changed -- otherwise every tick costs a copy of the device
+                // list, a message and a complete rebuild of the window, for nothing.
                 const bool changed = tick();
                 bool err = false;
                 const std::wstring status = changed ? current_status(&err) : std::wstring();
@@ -726,12 +724,12 @@ struct Manager::Impl {
             }
 
             for (const auto& c : batch) {
-                // Quit muss durch handle(): dort wird der Software-Modus der G-Tasten
-                // abgeschaltet, solange die Kanaele noch offen sind.
+                // Quit has to go through handle(): that is where the G-keys' software mode is
+                // switched off while the channels are still open.
                 handle(c);
                 if (c.kind == Command::Kind::Quit) { running = false; break; }
-                // Quit wartet vorn in der Queue: den Rest dieses Stapels verwerfen, damit
-                // er beim Abmelden keine Zeit mehr kostet.
+                // Quit is waiting at the front of the queue: drop the rest of this batch so that
+                // it costs no more time during logoff.
                 if (quit_requested) break;
             }
         }
@@ -753,9 +751,9 @@ void Manager::start(void* notify_hwnd, unsigned notify_msg, unsigned gkey_msg) {
 
 void Manager::stop() {
     if (!impl_->running) return;
-    // running erst vom Worker selbst zuruecksetzen lassen: er soll Quit noch abarbeiten
-    // und dabei den Software-Modus der G-Tasten sauber abschalten. Vorn einreihen: beim
-    // Abmelden laesst Windows nur wenige Sekunden Zeit.
+    // Let the worker itself reset running: it is still supposed to process Quit and cleanly
+    // switch off the G-keys' software mode while doing so. Queue it at the front: during logoff
+    // Windows only grants a few seconds.
     impl_->quit_requested = true;
     impl_->push_front(Command{Command::Kind::Quit});
     if (impl_->worker.joinable()) impl_->worker.join();

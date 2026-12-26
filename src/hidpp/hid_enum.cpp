@@ -1,7 +1,7 @@
 #include "hidpp/hid_enum.h"
 
-// INITGUID vor devpkey.h: sonst sind die DEVPROPKEYs nur deklariert, nicht definiert
-// (LNK2019 auf DEVPKEY_Device_InstanceId).
+// INITGUID before devpkey.h: otherwise the DEVPROPKEYs are only declared, not defined
+// (LNK2019 on DEVPKEY_Device_InstanceId).
 #define INITGUID
 #include <initguid.h>
 #include <windows.h>
@@ -19,7 +19,7 @@ extern "C" {
 namespace hidpp {
 namespace {
 
-// RAII fuer HDEVINFO und HANDLE, damit die Fehlerpfade unten geradeaus bleiben.
+// RAII for HDEVINFO and HANDLE so that the error paths below stay straightforward.
 struct DevInfoGuard {
     HDEVINFO h;
     ~DevInfoGuard() { if (h != INVALID_HANDLE_VALUE) SetupDiDestroyDeviceInfoList(h); }
@@ -29,9 +29,9 @@ struct HandleGuard {
     ~HandleGuard() { if (h != INVALID_HANDLE_VALUE && h != nullptr) CloseHandle(h); }
 };
 
-// Instanz-ID des USB-Interface-Knotens ueber dem HID-Interface. Beide Collections
-// (Col01/Col02) haengen am selben Elternknoten -- das ist der einzige verlaessliche
-// Weg, sie einander zuzuordnen. Ein Vergleich der Pfad-Praefixe waere Raterei.
+// Instance ID of the USB interface node above the HID interface. Both collections
+// (Col01/Col02) hang off the same parent node -- that is the only reliable way to match them
+// to each other. Comparing path prefixes would be guesswork.
 std::wstring parent_instance_id(const std::wstring& interface_path) {
     DEVPROPTYPE type = 0;
     ULONG size = 0;
@@ -89,9 +89,9 @@ std::vector<HidInterface> enumerate(uint16_t vid_filter) {
         if (!SetupDiGetDeviceInterfaceDetailW(set.h, &iface, detail, needed, nullptr, nullptr))
             continue;
 
-        // Nur lesende Abfrage der Eigenschaften: Zugriffsmaske 0. Damit laesst sich auch
-        // ein exklusiv belegtes Geraet (System-Maus, oder eines, das G HUB haelt) noch
-        // befragen -- CreateFile mit GENERIC_READ wuerde hier scheitern.
+        // Purely a read of the properties: access mask 0. That way even a device opened
+        // exclusively (the system mouse, or one held by G HUB) can still be queried --
+        // CreateFile with GENERIC_READ would fail here.
         HandleGuard dev{CreateFileW(detail->DevicePath, 0,
                                     FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                                     OPEN_EXISTING, 0, nullptr)};
@@ -137,9 +137,9 @@ std::vector<HidppEndpoint> find_endpoints(uint16_t vid_filter) {
         if (hi.usage_page < kUsagePageVendorFirst) continue;
         if (hi.parent_id.empty()) continue;
 
-        // Nach Reportlaenge einsortieren, nicht nach Usage: die Usage-Nummern
-        // unterscheiden sich zwischen 0xFF00 (Maus) und 0xFF43 (Tastatur), die Laengen
-        // nicht. Collections mit anderer Laenge sind kein HID++ und fallen durch.
+        // Sort by report length, not by usage: the usage numbers differ between 0xFF00 (mouse)
+        // and 0xFF43 (keyboard), the lengths do not. Collections with any other length are not
+        // HID++ and fall through.
         auto& ep = grouped[hi.parent_id];
         switch (hi.input_len) {
             case kLenShort:    ep.short_col     = hi; break;
@@ -151,7 +151,7 @@ std::vector<HidppEndpoint> find_endpoints(uint16_t vid_filter) {
 
     std::vector<HidppEndpoint> out;
     for (auto& [parent, ep] : grouped) {
-        if (ep.long_col.path.empty()) continue;   // ohne Long-Collection kein HID++ 2.0
+        if (ep.long_col.path.empty()) continue;   // no HID++ 2.0 without a long collection
         out.push_back(ep);
     }
     return out;

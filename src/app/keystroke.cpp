@@ -6,8 +6,8 @@
 namespace app {
 namespace {
 
-// Tasten, die auf dem erweiterten Tastenblock liegen. Ohne KEYEVENTF_EXTENDEDKEY landet
-// z.B. "Pos1" als Ziffernblock-7 statt als Pos1.
+// Keys that belong to the extended key block. Without KEYEVENTF_EXTENDEDKEY, "Home" for
+// example arrives as numpad 7 instead of Home.
 bool is_extended(uint16_t vk) {
     switch (vk) {
         case VK_INSERT: case VK_DELETE: case VK_HOME: case VK_END:
@@ -25,7 +25,7 @@ void fill(INPUT& in, uint16_t vk, bool up) {
     in = INPUT{};
     in.type = INPUT_KEYBOARD;
     in.ki.wVk = vk;
-    // Scancode mitgeben: manche Spiele lesen per DirectInput und sehen nur den Scancode.
+    // Pass the scan code along: some games read through DirectInput and only see the scan code.
     in.ki.wScan = static_cast<WORD>(MapVirtualKeyW(vk, MAPVK_VK_TO_VSC));
     in.ki.dwFlags = (up ? KEYEVENTF_KEYUP : 0) | (is_extended(vk) ? KEYEVENTF_EXTENDEDKEY : 0);
 }
@@ -36,8 +36,8 @@ struct NamedKey {
     const wchar_t* display;
 };
 
-// Nur die Tasten, deren Name nicht aus dem Layout kommt oder deren Layoutname unbrauchbar
-// waere. Alles andere loest key_name() ueber die Tastaturbelegung auf.
+// Only the keys whose name does not come from the layout or whose layout name would be
+// useless. key_name() resolves everything else through the keyboard layout.
 const NamedKey kNamed[] = {
     {VK_ESCAPE,  L"Esc",         L"Esc"},
     {VK_RETURN,  L"Enter",       L"Enter"},
@@ -103,8 +103,8 @@ std::wstring key_name(uint16_t vk) {
         return buf;
     }
 
-    // Buchstaben, Ziffern und die layoutabhaengigen Zeichen ueber die Tastaturbelegung:
-    // auf einer deutschen Tastatur soll da nicht der US-Name stehen.
+    // Letters, digits and the layout-dependent characters through the keyboard layout: on a
+    // German keyboard this should not show the US name.
     const UINT ch = MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) & 0x7FFF;
     if (ch >= 0x20) {
         const wchar_t c = static_cast<wchar_t>(towupper(static_cast<wint_t>(ch)));
@@ -131,8 +131,8 @@ bool send(const Keystroke& k) {
     fill(in, k.vk, false); seq.push_back(in);
     fill(in, k.vk, true);  seq.push_back(in);
 
-    // Umgekehrte Reihenfolge beim Loslassen -- sonst bleibt im ungluecklichen Fall ein
-    // Modifier gedrueckt haengen und das ganze System verhaelt sich falsch.
+    // Reverse order when releasing -- otherwise, if things go wrong, a modifier stays stuck and
+    // the whole system misbehaves.
     if (k.win)   { fill(in, VK_LWIN,    true); seq.push_back(in); }
     if (k.alt)   { fill(in, VK_MENU,    true); seq.push_back(in); }
     if (k.shift) { fill(in, VK_SHIFT,   true); seq.push_back(in); }
@@ -167,8 +167,8 @@ std::wstring to_storage(const Keystroke& k) {
         s += static_cast<wchar_t>(k.vk);
         return s;
     }
-    // Layoutabhaengige Zeichen als Code ablegen: der Name waere auf einem anderen
-    // Tastaturlayout schlicht falsch.
+    // Store layout-dependent characters as a code: on a different keyboard layout the name would
+    // simply be wrong.
     wchar_t buf[16];
     swprintf(buf, 16, L"VK_%02X", k.vk);
     s += buf;
@@ -188,7 +188,7 @@ bool from_storage(const std::wstring& text, Keystroke* out) {
         else if (equals_ci(part, L"Alt"))   out->alt = true;
         else if (equals_ci(part, L"Shift")) out->shift = true;
         else if (equals_ci(part, L"Win"))   out->win = true;
-        else break;   // kein Modifier -- also schon die Haupttaste (etwa "+" selbst)
+        else break;   // not a modifier -- so already the main key (such as "+" itself)
         rest = trim(rest.substr(plus + 1));
     }
     if (rest.empty()) return false;

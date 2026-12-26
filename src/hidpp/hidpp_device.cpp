@@ -29,9 +29,9 @@ std::wstring last_error_text() {
     return prefix + msg;
 }
 
-// Ein Lesekanal mit ueberlappendem ReadFile. Der HID-Klassentreiber puffert eingehende
-// Reports pro Handle, es geht also nichts verloren, solange das Handle offen ist -- der
-// Puffer wird in der Warteschleife unten geleert.
+// A read channel with overlapped ReadFile. The HID class driver buffers incoming reports per
+// handle, so nothing gets lost as long as the handle is open -- the buffer is drained in the
+// wait loop below.
 class Reader {
 public:
     bool init(HANDLE h, uint16_t report_len) {
@@ -53,7 +53,7 @@ public:
     HANDLE event() const { return ev_; }
     bool valid() const { return h_ != nullptr && h_ != INVALID_HANDLE_VALUE && ev_ != nullptr; }
 
-    // Stellt sicher, dass ein Lesevorgang laeuft. false = Handle unbrauchbar.
+    // Makes sure that a read is in progress. false = handle unusable.
     bool arm() {
         if (!valid()) return false;
         if (pending_) return true;
@@ -62,7 +62,7 @@ public:
         ov_.hEvent = ev_;
         DWORD read = 0;
         if (ReadFile(h_, buf_.data(), static_cast<DWORD>(buf_.size()), &read, &ov_)) {
-            pending_ = true;   // synchron fertig, das Event ist trotzdem gesetzt
+            pending_ = true;   // completed synchronously, the event is set nonetheless
             return true;
         }
         if (GetLastError() == ERROR_IO_PENDING) {
@@ -72,7 +72,7 @@ public:
         return false;
     }
 
-    // Holt das Ergebnis eines abgeschlossenen Lesevorgangs ab.
+    // Picks up the result of a completed read.
     bool take(const uint8_t** data, size_t* len) {
         if (!pending_) return false;
         DWORD read = 0;
@@ -92,7 +92,7 @@ public:
         if (!pending_ || !valid()) { pending_ = false; return; }
         CancelIoEx(h_, &ov_);
         DWORD read = 0;
-        GetOverlappedResult(h_, &ov_, &read, TRUE);   // abwarten, sonst dangelt ov_
+        GetOverlappedResult(h_, &ov_, &read, TRUE);   // wait for it, otherwise ov_ dangles
         pending_ = false;
     }
 
@@ -112,8 +112,8 @@ HANDLE open_collection(const std::wstring& path, std::wstring* error_out) {
         if (error_out) *error_out = last_error_text();
         return nullptr;
     }
-    // Grosszuegiger Eingangspuffer: unaufgeforderte Meldungen sollen eine Antwort nicht
-    // aus dem Ring draengen, waehrend wir noch auf sie warten.
+    // Generous input buffer: unsolicited reports should not push a reply out of the ring
+    // while we are still waiting for it.
     HidD_SetNumInputBuffers(h, 64);
     return h;
 }
@@ -188,8 +188,8 @@ std::wstring hex_dump(const uint8_t* data, size_t len) {
     return out;
 }
 
-// Eine wartende Anfrage. Der Verteiler-Thread traegt die Antwort ein und weckt den
-// Aufrufer, der in call() auf der Bedingungsvariablen haengt.
+// A waiting request. The dispatcher thread fills in the reply and wakes the caller, which is
+// blocked in call() on the condition variable.
 struct Channel::Waiter {
     uint8_t dev_index = 0;
     uint8_t feat_index = 0;
@@ -207,9 +207,9 @@ bool Channel::open(const HidppEndpoint& ep, std::wstring* error_out) {
     long_h_ = open_collection(ep.long_col.path, error_out);
     if (!long_h_) return false;
 
-    // Short und Very Long sind optional -- die G502 am Empfaenger hat short+long, die
-    // G815 long+very long. Gelauscht wird auf allem, was sich oeffnen laesst, damit keine
-    // Meldung auf einer nicht beobachteten Collection verpufft.
+    // Short and very long are optional -- the G502 on the receiver has short+long, the G815
+    // long+very long. We listen on everything that can be opened so that no report is lost on an
+    // unwatched collection.
     if (ep.has_short())     short_h_     = open_collection(ep.short_col.path, nullptr);
     if (ep.has_very_long()) very_long_h_ = open_collection(ep.very_long_col.path, nullptr);
 
@@ -225,12 +225,12 @@ void Channel::close() {
     alive_ = false;
     if (stop_event_) { CloseHandle(static_cast<HANDLE>(stop_event_)); stop_event_ = nullptr; }
 
-    // Erst nach dem Thread-Ende schliessen, sonst liest der Verteiler auf toten Handles.
+    // Only close after the thread has ended, otherwise the dispatcher reads from dead handles.
     if (long_h_)      { CloseHandle(static_cast<HANDLE>(long_h_));      long_h_ = nullptr; }
     if (short_h_)     { CloseHandle(static_cast<HANDLE>(short_h_));     short_h_ = nullptr; }
     if (very_long_h_) { CloseHandle(static_cast<HANDLE>(very_long_h_)); very_long_h_ = nullptr; }
 
-    // Wer noch wartet, bekommt einen Abbruch statt eines haengenden Timeouts.
+    // Whoever is still waiting gets an abort instead of a hanging timeout.
     {
         std::lock_guard<std::mutex> lock(mtx_);
         for (Waiter* w : waiters_) {
@@ -247,7 +247,7 @@ void Channel::set_notification_handler(NotificationHandler fn) {
     on_notification_ = std::move(fn);
 }
 
-// Ordnet eine eingetroffene Meldung einem Wartenden zu. Rueckgabe false = unaufgefordert.
+// Matches an incoming report to a waiter. Returns false = unsolicited.
 bool Channel::deliver(const uint8_t* data, size_t len) {
     if (len < 4) return false;
 
@@ -299,8 +299,8 @@ void Channel::dispatch_loop() {
         live[active++] = &readers[i];
     }
 
-    // Ohne die Long-Collection ist der Kanal nutzlos -- dann gleich als tot melden, statt
-    // Anfragen in den Timeout laufen zu lassen.
+    // Without the long collection the channel is useless -- so report it dead right away instead
+    // of letting requests run into the timeout.
     if (active == 0 || live[0] != &readers[0]) {
         alive_ = false;
         return;
@@ -313,7 +313,7 @@ void Channel::dispatch_loop() {
         for (int i = 0; i < active; ++i) waits[n++] = live[i]->event();
 
         const DWORD w = WaitForMultipleObjects(n, waits, FALSE, INFINITE);
-        if (w == WAIT_OBJECT_0) break;                       // close() hat gestoppt
+        if (w == WAIT_OBJECT_0) break;                       // close() has stopped us
         if (w < WAIT_OBJECT_0 || w >= WAIT_OBJECT_0 + n) break;
 
         const DWORD slot = w - WAIT_OBJECT_0 - 1;
@@ -323,16 +323,16 @@ void Channel::dispatch_loop() {
         if (r->take(&data, &len)) deliver(data, len);
         if (r->arm()) continue;
 
-        // Handle unbrauchbar. Faellt nur eine Neben-Collection aus, weiter auf den uebrigen
-        // lauschen -- sonst wuerde ein einzelner kaputter Nebenkanal den ganzen Kanal fuer
-        // tot erklaeren und bei jedem Scan neu geoeffnet.
+        // Handle unusable. If only a secondary collection fails, keep listening on the others
+        // -- otherwise a single broken side channel would declare the whole channel dead and
+        // have it reopened on every scan.
         if (r == &readers[0]) break;
         for (int i = static_cast<int>(slot); i + 1 < active; ++i) live[i] = live[i + 1];
         --active;
     }
 
-    // Nicht nur beim Stoppen hier: bricht der Long-Leser ab (Geraet abgezogen), meldet das
-    // healthy(), damit der Manager den Kanal neu oeffnet.
+    // Not only when stopping: if the long reader breaks off (device unplugged), healthy() reports
+    // it so that the manager reopens the channel.
     alive_ = false;
 }
 
@@ -340,12 +340,11 @@ Reply Channel::call(uint8_t dev_index, uint8_t feat_index, uint8_t func_id,
                     const uint8_t* params, size_t nparams, unsigned timeout_ms) {
     Reply reply;
     if (!is_open()) return reply;
-    if (!alive_) { reply.status = Status::IoError; return reply; }   // niemand liest mehr
+    if (!alive_) { reply.status = Status::IoError; return reply; }   // nobody is reading any more
 
-    // Erst anmelden, dann senden: der Verteiler-Thread liest schon, die Antwort kann
-    // eintreffen, bevor WriteFile zurueckkehrt. Die swId wird im selben Zug vergeben.
-    // Eine Verwechslung ist erst wieder moeglich, wenn eine Antwort mehr als 13 Anfragen
-    // zu spaet kommt.
+    // Register first, then send: the dispatcher thread is already reading, the reply may arrive
+    // before WriteFile returns. The swId is assigned in the same step. A mix-up only becomes
+    // possible again if a reply arrives more than 13 requests late.
     Waiter waiter;
     waiter.dev_index = dev_index;
     waiter.feat_index = feat_index;
@@ -365,8 +364,8 @@ Reply Channel::call(uint8_t dev_index, uint8_t feat_index, uint8_t func_id,
     out[3] = waiter.address;
     for (size_t i = 0; i < nparams && 4 + i < out.size(); ++i) out[4 + i] = params[i];
 
-    // Beim Verlassen in jedem Fall wieder abmelden -- sonst zeigt der Verteiler auf einen
-    // Wartenden, den es nicht mehr gibt.
+    // Always deregister on leaving -- otherwise the dispatcher points to a waiter that no longer
+    // exists.
     struct Unregister {
         Channel* ch;
         Waiter* w;
@@ -386,15 +385,15 @@ Reply Channel::call(uint8_t dev_index, uint8_t feat_index, uint8_t func_id,
         wok = GetOverlappedResult(static_cast<HANDLE>(long_h_), &wov, &written, TRUE);
     }
     if (!wok) {
-        // Manche Geraete nehmen den Interrupt-OUT nicht an; SET_REPORT ueber den
-        // Control-Endpunkt ist der uebliche Ausweg.
+        // Some devices do not accept the interrupt OUT; SET_REPORT through the control endpoint
+        // is the usual way out.
         wok = HidD_SetOutputReport(static_cast<HANDLE>(long_h_), out.data(),
                                    static_cast<ULONG>(out.size()));
     }
     if (wov.hEvent) CloseHandle(wov.hEvent);
     if (!wok) { reply.status = Status::IoError; return reply; }
 
-    // Warten, bis der Verteiler die Antwort eingetragen hat.
+    // Wait until the dispatcher has filled in the reply.
     std::unique_lock<std::mutex> lock(mtx_);
     const bool got = cv_.wait_for(lock, std::chrono::milliseconds(timeout_ms),
                                   [&waiter] { return waiter.done; });
