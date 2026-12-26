@@ -78,7 +78,7 @@ Device::SlotState Device::probe(unsigned timeout_ms) {
     if (r.status == Status::DeviceError && r.legacy_error) {
         // Measured on the LIGHTSPEED receiver:
         //   0x09 resource error -> mouse paired but asleep
-        //   0x08 unknown device -> slot empty
+        //   0x08 unknown device -> slot empty, on PID C547 also: mouse switched off
         //   0x01 unknown subfunction -> the receiver itself at index 0xFF
         switch (r.error_code) {
             case 0x09: return SlotState::Asleep;
@@ -129,6 +129,11 @@ std::optional<FeatureInfo> Device::feature(uint16_t feature_id) {
 
     cache_[feature_id] = result;
     return result;
+}
+
+bool Device::feature_known(uint16_t feature_id) {
+    feature(feature_id);
+    return cache_.count(feature_id) != 0;   // only replies get in there, see above
 }
 
 std::vector<FeatureInfo> Device::enumerate_features() {

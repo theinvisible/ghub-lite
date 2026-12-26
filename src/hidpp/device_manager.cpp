@@ -79,6 +79,7 @@ struct EndpointCtx {
     HidppEndpoint ep;
     std::unique_ptr<Channel> channel;
     std::map<uint8_t, std::unique_ptr<Device>> slots;
+    bool talks = false;   // something answered during the last full scan
 };
 
 } // namespace
@@ -287,40 +288,96 @@ struct Manager::Impl {
                 states[index] = state;
                 if (state != Device::SlotState::NoAnswer) receiver_talks = true;
             }
+            ctx.talks = receiver_talks;
 
             for (const auto& [index, state] : states) {
-                if (state == Device::SlotState::Empty) continue;
                 if (state == Device::SlotState::NoAnswer && !receiver_talks) continue;
-
-                DeviceState st;
-                st.index = index;
-                st.wireless = (index != kIndexDirect);
-                st.endpoint_key = key;
-
-                if (state != Device::SlotState::Awake) {
-                    // Paired but currently unreachable: list it as a known, disconnected device
-                    // instead of hiding it. As soon as it wakes up, tick() fills in the data and
-                    // applies the desired values. Until then it carries a provisional key and no
-                    // name -- only an awake device reveals its unit ID.
-                    st.connected = false;
-                    st.key = L"?" + std::to_wstring(index);
-                    devices.push_back(std::move(st));
-                    continue;
-                }
-
-                st.connected = true;
-                if (!load_details(*ctx.slots[index], st)) continue;
-                devices.push_back(std::move(st));
+                add_device(key, ctx, index, state);
             }
         }
         rebuild_gkey_watches();
     }
 
+    // Puts the device behind a freshly probed slot into the list. false if there is none, or none
+    // that is of interest to us.
+    bool add_device(const std::wstring& endpoint_key, EndpointCtx& ctx, uint8_t index,
+                    Device::SlotState state) {
+        if (state == Device::SlotState::Empty) return false;
+
+        DeviceState st;
+        st.index = index;
+        st.wireless = (index != kIndexDirect);
+        st.endpoint_key = endpoint_key;
+        // Provisional: only an awake device reveals its unit ID.
+        st.key = L"?" + std::to_wstring(index);
+
+        // Paired but currently unreachable: list it as a known, disconnected device instead of
+        // hiding it. As soon as it wakes up, tick() fills in the data and applies the desired
+        // values.
+        st.connected = state == Device::SlotState::Awake;
+
+        // Partial goes into the list as well: the device answered the ping but not all of the
+        // queries, for example because it is just waking up. tick() only repeats the readout for
+        // devices in the list -- dropped here, it would be gone until the next full scan.
+        if (st.connected && load_details(*ctx.slots[index], st) == Loaded::Nothing) return false;
+        devices.push_back(std::move(st));
+        return true;
+    }
+
+    // "Empty" is no final verdict: the receiver of the G309 (PID C547) reports a mouse that is
+    // switched off exactly like a slot without pairing. Switching it on triggers no
+    // WM_DEVICECHANGE, because the receiver was there all along -- so without asking again the
+    // mouse would stay unknown and its saved values unset until the next full scan.
+    //
+    // Cheap enough for every tick: the receiver answers for an empty slot by itself, nothing goes
+    // over the air. One that was silent during the scan is left out: there every slot would cost a
+    // full timeout.
+    bool recheck_empty_slots() {
+        bool added = false;
+        for (auto& [key, ctx] : endpoints) {
+            if (!ctx.talks) continue;
+            for (uint8_t index = 1; index <= kMaxPairedSlot; ++index) {
+                const bool listed = std::any_of(
+                    devices.begin(), devices.end(), [&, &ep = key](const DeviceState& d) {
+                        return d.endpoint_key == ep && d.index == index;
+                    });
+                if (listed) continue;
+                auto& slot_dev = ctx.slots[index];
+                if (!slot_dev) slot_dev = std::make_unique<Device>(ctx.channel.get(), index);
+                const auto state = slot_dev->probe(kPingTimeoutMs);
+                // Unlike in the full scan, silence is no reason to list something: we ask again
+                // anyway, and a single lost reply would leave a phantom device behind.
+                if (state == Device::SlotState::NoAnswer) continue;
+                if (!add_device(key, ctx, index, state)) continue;
+                added = true;
+                if (devices.back().connected) apply_desired(*slot_dev, devices.back());
+            }
+        }
+        return added;
+    }
+
+    enum class Loaded {
+        Nothing,    // the device has said that it has none of the capabilities we care about
+        Partial,    // something went unanswered, repeat it
+        Complete,
+    };
+
     // Read everything from the awake device -- name, ranges, capabilities. Only call this on
     // connect: it costs about a dozen HID++ round trips, and none of it changes during
-    // operation. false if the device has none of the capabilities we care about (the receiver
-    // at 0xFF, for example).
-    bool load_details(Device& dev, DeviceState& st) {
+    // operation.
+    Loaded load_details(Device& dev, DeviceState& st) {
+        // First clear up what the device can do. has() is also false if the query went unanswered,
+        // and a capability would then be missing unnoticed. Stop at the first silence: every
+        // further query would run into the timeout as well and hold up the worker for seconds.
+        st.details_complete = false;
+        bool any = false;
+        for (uint16_t id : {kFeatAdjustableDpi, kFeatExtAdjustableDpi, kFeatReportRate,
+                            kFeatExtReportRate, kFeatGKeys}) {
+            if (!dev.feature_known(id)) return Loaded::Partial;
+            any = dev.has(id) || any;
+        }
+        if (!any) return Loaded::Nothing;
+
         read_device_info(dev, &st.info);
         st.key = st.info.unit_key();
         read_dpi(dev, &st.dpi);
@@ -347,8 +404,7 @@ struct Manager::Impl {
         if (dev.has(kFeatGKeys))
             complete = complete && st.gkeys.valid;
         st.details_complete = complete;
-
-        return st.dpi.valid || st.rate.valid || st.gkeys.valid;
+        return complete ? Loaded::Complete : Loaded::Partial;
     }
 
     // The cheap part: only what can actually change. DPI and rate have to stay because the
@@ -378,7 +434,7 @@ struct Manager::Impl {
 
     // Cheap signature over everything the UI shows. If it does not change, nobody needs a new
     // snapshot.
-    uint64_t view_signature() const {
+    uint64_t view_signature() {
         uint64_t h = 1469598103934665603ull;
         auto mix = [&h](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
         for (const auto& d : devices) {
@@ -396,6 +452,7 @@ struct Manager::Impl {
             mix(d.gkeys.count);
         }
         mix(std::hash<std::wstring>{}(last_status));
+        mix(ghub_running_cached() ? 1 : 0);   // otherwise its start and exit would go unnoticed
         return h;
     }
 
@@ -425,8 +482,8 @@ struct Manager::Impl {
                          : tr(L"Device found but asleep — move it or press a key.");
     }
 
-    // Cheap pass: only ping known devices and refresh the values that can change. Returns true
-    // if the connection state has changed.
+    // Cheap pass: ping known devices, refresh the values that can change and look for devices in
+    // slots that were empty so far. Returns true if the connection state has changed.
     unsigned tick_count = 0;
     uint64_t last_signature = 0;
 
@@ -435,6 +492,7 @@ struct Manager::Impl {
         // Battery and onboard mode only about once a minute -- a percentage that twitches every
         // four seconds is window dressing anyway.
         const bool slow_turn = (tick_count++ % 15) == 0;
+        std::vector<std::pair<std::wstring, uint8_t>> useless;   // (endpoint, index)
         for (auto& st : devices) {
             auto ep_it = endpoints.find(st.endpoint_key);
             if (ep_it == endpoints.end()) { st.connected = false; continue; }
@@ -450,15 +508,20 @@ struct Manager::Impl {
             if (!was) {
                 // Freshly connected: read everything once, then apply the desired values.
                 // This is the substitute for writing to the onboard profile.
-                load_details(*slot_dev, st);
+                if (load_details(*slot_dev, st) == Loaded::Nothing) {
+                    useless.emplace_back(st.endpoint_key, st.index);
+                    continue;
+                }
                 apply_desired(*slot_dev, st);
             } else if (!st.details_complete) {
                 // Something slipped through on connect -- catch up until it sticks. Then apply
                 // the desired state again: the capability was missing on connect, so
                 // apply_desired() skipped it, and the saved DPI or rate would otherwise not
                 // arrive before the next wake-up.
-                load_details(*slot_dev, st);
-                if (st.details_complete) {
+                const Loaded loaded = load_details(*slot_dev, st);
+                if (loaded == Loaded::Nothing) {
+                    useless.emplace_back(st.endpoint_key, st.index);
+                } else if (loaded == Loaded::Complete) {
                     apply_desired(*slot_dev, st);
                     changed = true;
                 }
@@ -469,6 +532,15 @@ struct Manager::Impl {
                 ensure_host_buttons(*slot_dev, st);
             }
         }
+        // Listed on suspicion, asleep or silent during the scan -- now they have answered, and there
+        // is nothing to set on them.
+        for (const auto& [endpoint, index] : useless) {
+            std::erase_if(devices, [&](const DeviceState& d) {
+                return d.endpoint_key == endpoint && d.index == index;
+            });
+            changed = true;
+        }
+        if (recheck_empty_slots()) changed = true;
         if (changed) rebuild_gkey_watches();
         return changed;
     }

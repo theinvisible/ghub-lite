@@ -114,6 +114,7 @@ private:
     bool updating_ = false;     // suppresses feedback while setting the controls
     bool laying_out_ = false;   // prevents recursion between layout() and WM_SIZE
     bool status_error_ = false;
+    bool ghub_hint_shown_ = false;   // the note about a running G HUB was already in the status line
     bool quitting_ = false;
     HICON icon_ = nullptr;
     UINT taskbar_created_ = 0;   // RegisterWindowMessage("TaskbarCreated")

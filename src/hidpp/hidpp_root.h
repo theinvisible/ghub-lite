@@ -63,7 +63,7 @@ public:
     enum class SlotState {
         Awake,      // answers, HID++ 2.0 usable
         Asleep,     // paired but currently unreachable (receiver reports 0x09)
-        Empty,      // nothing paired at this index (0x08)
+        Empty,      // nothing paired at this index, or switched off (0x08)
         NoAnswer,   // timeout or unexpected reply
     };
     SlotState probe(unsigned timeout_ms = 300);
@@ -71,6 +71,10 @@ public:
     // IRoot fn0: feature ID -> index. The result is cached, including a negative one.
     std::optional<FeatureInfo> feature(uint16_t feature_id);
     bool has(uint16_t feature_id) { return feature(feature_id).has_value(); }
+
+    // Has the device answered whether it has this feature? has() alone cannot tell "no" from "no
+    // reply" -- both are false.
+    bool feature_known(uint16_t feature_id);
 
     // IFeatureSet: the device's complete feature table, for the probe.
     std::vector<FeatureInfo> enumerate_features();

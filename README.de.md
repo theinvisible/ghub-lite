@@ -200,7 +200,7 @@ der Unterschied ist wichtig:
 |---|---|
 | gültige Ping-Antwort | Gerät da und wach |
 | `8F 09` Ressourcenfehler | gepaart, aber gerade im Schlaf |
-| `8F 08` unbekanntes Gerät | Steckplatz leer |
+| `8F 08` unbekanntes Gerät | Steckplatz leer — oder, am Empfänger der G309, die Maus ist ausgeschaltet |
 | `8F 01` unbekannte Unterfunktion | der Empfänger selbst auf `0xFF` |
 | Zeitüberschreitung | gepaart, funkt aber nicht — leere Plätze antworten prompt |
 

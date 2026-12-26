@@ -112,11 +112,18 @@ void RatePanel::set_rates(const std::vector<uint16_t>& rates_hz, uint16_t curren
 }
 
 void RatePanel::layout(int x, int y, int button_w, int button_h, int gap) {
-    for (size_t i = 0; i < buttons_.size(); ++i) {
-        if (i >= rates_.size()) continue;
-        MoveWindow(buttons_[i], x + static_cast<int>(i) * (button_w + gap), y,
+    for (size_t i = 0; i < buttons_.size() && i < rates_.size(); ++i) {
+        const int col = static_cast<int>(i) % kPerRow;
+        const int row = static_cast<int>(i) / kPerRow;
+        MoveWindow(buttons_[i], x + col * (button_w + gap), y + row * (button_h + gap),
                    button_w, button_h, TRUE);
     }
+}
+
+int RatePanel::height(int button_h, int gap) const {
+    const int count = static_cast<int>(std::min(rates_.size(), buttons_.size()));
+    const int rows = std::max(1, (count + kPerRow - 1) / kPerRow);
+    return rows * button_h + (rows - 1) * gap;
 }
 
 void RatePanel::set_font(HFONT font) {

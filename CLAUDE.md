@@ -106,7 +106,7 @@ Usage-Nummern unterscheiden sich je Gerät, **Reportlängen nicht** (7/20/64 Byt
 sortiert `find_endpoints()` nach Länge — niemals nach Usage.
 
 **Steckplatz-Antworten** beim Abklopfen von `0xFF` und `1…6`:
-`8F 09` = schläft · `8F 08` = leer · `8F 01` = der Empfänger selbst ·
+`8F 09` = schläft · `8F 08` = leer, an `PID_C547` auch: Maus ausgeschaltet (deshalb fragt `recheck_empty_slots()` nach) · `8F 01` = der Empfänger selbst ·
 `FF 0A` = nicht unterstützt (Direktanschluss hat keine Funkplätze) · Timeout = da, funkt
 aber nicht.
 
@@ -131,6 +131,7 @@ aufsteigend, Loslassen als Null-Maske. Voller Zustand bei jeder Änderung.
    vorhanden" merken.** Ein aufwachendes Funkgerät lässt Abfragen ins Leere laufen; wer das
    cacht, hält die Maus für den Rest der Laufzeit für ein Gerät ohne DPI.
 2. **Nur eine *Antwort* darf gecacht werden.** Timeout heißt „gerade nicht zu erfahren".
+   `has()` ist in beiden Fällen `false`; ob das Gerät geantwortet hat, sagt `feature_known()`.
 3. **Einmal-Lesen braucht Selbstheilung.** `load_details()` wird nur beim Verbinden
    gerufen; `details_complete` sorgt dafür, dass ein unvollständiger Durchlauf wiederholt
    wird. Ohne das bleibt z. B. die Ratenliste dauerhaft leer.

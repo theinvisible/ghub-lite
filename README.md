@@ -196,7 +196,7 @@ matters:
 |---|---|
 | valid ping reply | device present and awake |
 | `8F 09` resource error | paired but currently asleep |
-| `8F 08` unknown device | slot empty |
+| `8F 08` unknown device | slot empty — or, on the receiver of the G309, the mouse is switched off |
 | `8F 01` unknown subfunction | the receiver itself at `0xFF` |
 | timeout | paired but not transmitting — empty slots answer promptly |
 

@@ -24,8 +24,11 @@ public:
     // Takes over the rates reported by the device and marks the active one.
     void set_rates(const std::vector<uint16_t>& rates_hz, uint16_t current_hz);
 
-    // Arranges the visible buttons in a row.
+    // Arranges the visible buttons in rows of kPerRow: devices with 0x8061 offer up to seven rates,
+    // too many for one row.
     void layout(int x, int y, int button_w, int button_h, int gap);
+    // Never less than one row, so that the window does not jump while no device is there.
+    int  height(int button_h, int gap) const;
 
     void set_font(HFONT font);
     void enable(bool on);
@@ -42,6 +45,7 @@ public:
 
 private:
     static constexpr size_t kMaxButtons = 8;
+    static constexpr int kPerRow = 4;
     std::vector<HWND> buttons_;
     std::vector<uint16_t> rates_;
     int first_id_ = 0;

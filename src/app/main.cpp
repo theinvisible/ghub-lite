@@ -29,9 +29,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmdline, int) {
     HANDLE once = CreateMutexW(nullptr, TRUE, L"Local\\ghub-lite-single-instance");
     if (once && GetLastError() == ERROR_ALREADY_EXISTS) {
         if (HWND existing = FindWindowW(app::kWindowClass, nullptr)) {
-            ShowWindow(existing, SW_SHOW);
-            ShowWindow(existing, SW_RESTORE);
-            SetForegroundWindow(existing);
+            // Ask it to show itself instead of calling ShowWindow from here: in the notification
+            // area it does not keep its window up to date and catches up in toggle_window(). Only
+            // the process started last may hand over the foreground.
+            DWORD pid = 0;
+            GetWindowThreadProcessId(existing, &pid);
+            AllowSetForegroundWindow(pid);
+            PostMessageW(existing, WM_COMMAND, app::kCmdShow, 0);
         }
         return 0;
     }

@@ -62,6 +62,8 @@ constexpr int kWinHMouse = 382;
 constexpr int kWinHBase  = 300;   // everything except the G-key rows
 constexpr int kGKeyRowH  = 26;
 constexpr int kGKeyGap   = 6;
+constexpr int kRateRowH  = 26;
+constexpr int kRateGap   = 4;
 constexpr int kPad       = 16;
 
 constexpr UINT_PTR kDeviceChangeTimer = 1;
@@ -299,7 +301,8 @@ int MainWindow::design_height() const {
     const hidpp::DeviceState* m = current();
     if (m && m->kind == hidpp::DeviceKind::Keyboard)
         return kWinHBase + gkeys_.height(kGKeyRowH, kGKeyGap);
-    return kWinHMouse;
+    // The base height includes one row of report rates.
+    return kWinHMouse + rates_.height(kRateRowH, kRateGap) - kRateRowH;
 }
 
 void MainWindow::show_mouse_panel(bool on) {
@@ -375,7 +378,10 @@ void MainWindow::layout() {
         MoveWindow(edit_unit_, pad + slider_w + dip(12) + edit_w, y + dip(3), unit_w, line, TRUE);
         y += dip(34);
 
-        const int pw = dip(62), gap = dip(8);
+        // Up to six presets at full width, more of them share the row.
+        const int gap = dip(8);
+        const int presets = std::max(1, static_cast<int>(settings_.presets().size()));
+        const int pw = std::min(dip(62), (w - (presets - 1) * gap) / presets);
         for (int i = 0; i < 8; ++i) MoveWindow(preset_[i], pad + i * (pw + gap), y, pw, ctl, TRUE);
         y += ctl + dip(8);
         MoveWindow(range_, pad, y, w, line, TRUE);
@@ -383,8 +389,8 @@ void MainWindow::layout() {
 
         MoveWindow(head_rate_, pad, y, w, line, TRUE);
         y += line + dip(8);
-        rates_.layout(pad, y, dip(92), ctl, dip(4));
-        y += ctl + dip(18);
+        rates_.layout(pad, y, dip(92), dip(kRateRowH), dip(kRateGap));
+        y += rates_.height(dip(kRateRowH), dip(kRateGap)) + dip(18);
     }
 
     MoveWindow(chk_autostart_, pad, y, w, dip(22), TRUE);
@@ -466,6 +472,8 @@ void MainWindow::update_device_view(const hidpp::Snapshot& snap) {
         rates_.enable(false);
         show_keyboard_panel(false);
         show_mouse_panel(true);
+        rates_.set_rates({}, 0);
+        layout();   // the previous device may have had a different height
         updating_ = false;
         return;
     }
@@ -581,10 +589,13 @@ void MainWindow::prime_desired(const hidpp::Snapshot& snap) {
         if (!primed_.insert(d.key).second) continue;
 
         const auto ds = settings_.device(d.key);
-        const bool gkeys = ds.gkeys_active && d.gkeys.valid;
-        if (!ds.dpi && !ds.rate_hz && !gkeys && !ds.host_mode) continue;
+        if (!ds.dpi && !ds.rate_hz && !ds.gkeys_active && !ds.host_mode) continue;
 
-        manager_.set_desired(d.key, hidpp::Desired{ds.dpi, ds.rate_hz, gkeys, ds.host_mode});
+        // Without looking at d.gkeys.valid: this runs only once per device, and the capability may
+        // still be missing right after waking up. apply_desired() checks it and runs again once
+        // the readout is complete.
+        manager_.set_desired(d.key,
+                             hidpp::Desired{ds.dpi, ds.rate_hz, ds.gkeys_active, ds.host_mode});
     }
 }
 
@@ -630,13 +641,20 @@ void MainWindow::on_snapshot() {
     // Only take it over if the manager has something new to say. Otherwise every tick would set
     // the same old message again and, after a few seconds, wipe short-lived feedback such as
     // "G1 → Ctrl+Shift+F13".
-    if (!snap_->status.empty()) {
-        if (snap_->status != last_manager_status_) {
-            last_manager_status_ = snap_->status;
-            set_status(snap_->status, snap_->status_is_error);
-        }
-    } else if (snap_->ghub_running) {
+    if (!snap_->status.empty() && snap_->status != last_manager_status_) {
+        last_manager_status_ = snap_->status;
+        set_status(snap_->status, snap_->status_is_error);
+    }
+
+    // Once per start of G HUB, on top of a plain "Ready." -- but never on top of an error or while
+    // the search is still running. Later feedback replaces it like any other message.
+    if (snap_->busy || snap_->status_is_error) return;
+    if (snap_->ghub_running && !ghub_hint_shown_) {
+        ghub_hint_shown_ = true;
         set_status(tr(L"Note: G HUB is running and may reset values."), true);
+    } else if (!snap_->ghub_running && ghub_hint_shown_) {
+        ghub_hint_shown_ = false;
+        set_status(snap_->status, false);
     }
 }
 
@@ -768,6 +786,7 @@ void MainWindow::toggle_window(bool show) {
         // the window is the natural "search again" button.
         manager_.refresh(!snap_ || snap_->devices.empty());
     } else {
+        gkeys_.cancel_capture();   // otherwise the hook swallows the next key in some other program
         ShowWindow(hwnd_, SW_HIDE);
     }
 }
@@ -959,6 +978,12 @@ LRESULT MainWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_SIZE:
             if (wp != SIZE_MINIMIZED) layout();
             return 0;
+
+        case WM_ACTIVATE:
+            // The capture hook is system-wide: whoever switches to another window wants to type
+            // there, not assign a G-key.
+            if (LOWORD(wp) == WA_INACTIVE) gkeys_.cancel_capture();
+            break;   // DefWindowProc sets the focus
 
         case WM_APP_SNAPSHOT:
             on_snapshot();
