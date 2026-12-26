@@ -8,6 +8,9 @@
 //   ghub-lite-setup.exe /quiet       without asking (after every build)
 //   uninstall.exe /uninstall [/quiet]
 //
+// The dialog compares versions and warns before replacing a newer one. /quiet does not: whoever
+// calls it from a script has chosen the version.
+//
 // A running instance is closed through its exit command beforehand, never forcibly: only then
 // does it reset the devices (onboard mode, G-keys). See CLAUDE.md, pitfall 6.
 
@@ -23,8 +26,11 @@
 #include <shlobj.h>
 #include <shobjidl.h>
 
+#include <array>
+#include <cstring>
 #include <cwchar>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -224,19 +230,91 @@ bool write_uninstall_entry(const std::wstring& dir) {
     return ok;
 }
 
+// What installing this setup's version amounts to, given what is already there.
+enum class Action { Install, Update, Reinstall, Downgrade };
+
+struct Existing {
+    Action action = Action::Install;
+    std::wstring version;   // empty if the installed exe does not carry one
+};
+
+// The numeric version from an exe's version resource, all zero if it has none. Read by hand
+// instead of through version.dll: that one is not a KnownDLL, so Windows would load it from the
+// folder the setup was downloaded to if somebody had put one there.
+std::array<unsigned, 3> exe_version(const std::wstring& path) {
+    std::array<unsigned, 3> v{};
+    HMODULE mod = LoadLibraryExW(path.c_str(), nullptr,
+                                 LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+    if (!mod) return v;
+
+    HRSRC res = FindResourceW(mod, MAKEINTRESOURCEW(VS_VERSION_INFO), RT_VERSION);
+    HGLOBAL mem = res ? LoadResource(mod, res) : nullptr;
+    const auto* data = mem ? static_cast<const BYTE*>(LockResource(mem)) : nullptr;
+
+    // VS_VERSIONINFO: three WORDs, the key L"VS_VERSION_INFO" and padding, then the fixed part.
+    constexpr DWORD kFixedOffset = 40;
+    VS_FIXEDFILEINFO info{};
+    if (data && SizeofResource(mod, res) >= kFixedOffset + sizeof(info)) {
+        memcpy(&info, data + kFixedOffset, sizeof(info));
+        if (info.dwSignature == VS_FFI_SIGNATURE)
+            v = {HIWORD(info.dwFileVersionMS), LOWORD(info.dwFileVersionMS),
+                 HIWORD(info.dwFileVersionLS)};
+    }
+    FreeLibrary(mod);   // otherwise the file could not be replaced
+    return v;
+}
+
+// Asks the exe itself rather than the registry: the entry there may be stale or missing, and it
+// is the exe that gets replaced.
+Existing find_existing(const std::wstring& app) {
+    Existing e;
+    if (GetFileAttributesW(app.c_str()) == INVALID_FILE_ATTRIBUTES) return e;
+    e.action = Action::Update;
+
+    const auto have = exe_version(app);
+    if (have == std::array<unsigned, 3>{}) return e;
+    e.version = std::to_wstring(have[0]) + L"." + std::to_wstring(have[1]) + L"." +
+                std::to_wstring(have[2]);
+
+    const std::array<unsigned, 3> ours{GL_VERSION_MAJOR, GL_VERSION_MINOR, GL_VERSION_PATCH};
+    if (have == ours) e.action = Action::Reinstall;
+    else if (have > ours) e.action = Action::Downgrade;
+    return e;
+}
+
 // Returns false = cancelled. autostart is input and output (check box in the dialog).
-bool ask_install(const std::wstring& dir, bool update, bool* autostart) {
-    wchar_t instruction[80];
-    swprintf(instruction, 80,
-             update ? tr(L"Update ghub-lite to %s")
-                    : tr(L"Install ghub-lite %s"),
-             kVersion);
+bool ask_install(const std::wstring& dir, const Existing& existing, bool* autostart) {
+    wchar_t instruction[128];
+    const wchar_t* button = nullptr;
+    const wchar_t* old = existing.version.c_str();
+    switch (existing.action) {
+        case Action::Install:
+            swprintf(instruction, 128, tr(L"Install ghub-lite %s"), kVersion);
+            button = tr(L"Install");
+            break;
+        case Action::Update:
+            if (existing.version.empty())
+                swprintf(instruction, 128, tr(L"Update ghub-lite to %s"), kVersion);
+            else
+                swprintf(instruction, 128, tr(L"Update ghub-lite from %s to %s"), old, kVersion);
+            button = tr(L"Update");
+            break;
+        case Action::Reinstall:
+            swprintf(instruction, 128, tr(L"Reinstall ghub-lite %s"), kVersion);
+            button = tr(L"Reinstall");
+            break;
+        case Action::Downgrade:
+            swprintf(instruction, 128, tr(L"Replace ghub-lite %s with the older version %s?"),
+                     old, kVersion);
+            button = tr(L"Install older version");
+            break;
+    }
+    const bool downgrade = existing.action == Action::Downgrade;
     const std::wstring content = tr(L"Target: ") + dir +
         tr(L"\n\nNo admin rights are needed. A running ghub-lite is closed cleanly beforehand and "
            L"restarted afterwards. The settings are kept.");
 
-    const TASKDIALOG_BUTTON buttons[] = {{IDOK, update ? tr(L"Update")
-                                                      : tr(L"Install")}};
+    const TASKDIALOG_BUTTON buttons[] = {{IDOK, button}};
 
     TASKDIALOGCONFIG tdc{};
     tdc.cbSize = sizeof(tdc);
@@ -244,12 +322,12 @@ bool ask_install(const std::wstring& dir, bool update, bool* autostart) {
     tdc.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | (*autostart ? TDF_VERIFICATION_FLAG_CHECKED : 0);
     tdc.dwCommonButtons = TDCBF_CANCEL_BUTTON;
     tdc.pszWindowTitle = kTitle;
-    tdc.pszMainIcon = MAKEINTRESOURCEW(1);
+    tdc.pszMainIcon = downgrade ? TD_WARNING_ICON : MAKEINTRESOURCEW(1);
     tdc.pszMainInstruction = instruction;
     tdc.pszContent = content.c_str();
     tdc.pButtons = buttons;
     tdc.cButtons = 1;
-    tdc.nDefaultButton = IDOK;
+    tdc.nDefaultButton = downgrade ? IDCANCEL : IDOK;
     tdc.pszVerificationText = tr(L"Start at sign-in");
 
     int pressed = 0;
@@ -266,12 +344,11 @@ int install(bool quiet) {
         return kExitError;
     }
     const std::wstring app = dir + L"\\" + kAppExe;
-    const bool update = GetFileAttributesW(app.c_str()) != INVALID_FILE_ATTRIBUTES;
 
     // In quiet mode autostart stays as it is -- it is merely redirected to the installed path.
     // Otherwise it might still point to the build directory today.
     bool autostart = app::read_autostart();
-    if (!quiet && !ask_install(dir, update, &autostart)) return kExitCancel;
+    if (!quiet && !ask_install(dir, find_existing(app), &autostart)) return kExitCancel;
 
     CloseResult closed = CloseResult::NotRunning;
     if (!close_or_complain(&closed)) return kExitError;

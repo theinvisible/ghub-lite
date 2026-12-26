@@ -33,7 +33,7 @@ Developed and verified against a **Logitech G502 X PLUS** on a POWERPLAY/LIGHTSP
 Download `ghub-lite-setup-x.y.z.exe` from the
 [releases page](https://github.com/theinvisible/ghub-lite/releases) and run it. It installs per
 user to `%LOCALAPPDATA%\Programs\ghub-lite`, without admin rights; remove it through "Apps &
-Features". Your settings are kept.
+Features". Your settings are kept. To update, simply run the newer setup.
 
 The setup is not signed, so Windows SmartScreen may warn about it. The SHA256 checksum is next
 to the download.

@@ -35,7 +35,8 @@ POWERPLAY/LIGHTSPEED-Empfänger (`VID_046D&PID_C53A`) und eine **Logitech G815**
 `ghub-lite-setup-x.y.z.exe` von der
 [Releases-Seite](https://github.com/theinvisible/ghub-lite/releases) laden und starten.
 Installiert wird pro Benutzer nach `%LOCALAPPDATA%\Programs\ghub-lite`, ohne Adminrechte;
-Entfernen geht über „Apps & Features“. Die Einstellungen bleiben dabei erhalten.
+Entfernen geht über „Apps & Features“. Die Einstellungen bleiben dabei erhalten. Zum
+Aktualisieren einfach das neuere Setup starten.
 
 Das Setup ist nicht signiert, Windows SmartScreen kann deshalb warnen. Die SHA256-Prüfsumme
 liegt neben dem Download.
