@@ -45,6 +45,10 @@ struct DeviceState {
     // as long as this is false -- otherwise the rate list, for example, would stay empty
     // forever.
     bool details_complete = false;
+
+    // The name for display. Placeholders are only made up here rather than stored in info.name,
+    // so that they follow a change of language.
+    std::wstring display_name() const;
 };
 
 struct Snapshot {

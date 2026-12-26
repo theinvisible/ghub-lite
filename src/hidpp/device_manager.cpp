@@ -1,5 +1,6 @@
 #include "hidpp/device_manager.h"
 
+#include "i18n/i18n.h"
 #include "hidpp/hid_enum.h"
 #include "hidpp/hidpp_device.h"
 
@@ -16,6 +17,14 @@
 #include <thread>
 
 namespace hidpp {
+
+using i18n::tr;
+
+std::wstring DeviceState::display_name() const {
+    if (!info.name.empty()) return info.name;
+    if (!key.empty() && key[0] == L'?') return tr(L"Device (asleep)");
+    return tr(L"Logitech mouse");
+}
 
 const DeviceState* Snapshot::find(const std::wstring& k) const {
     for (const auto& m : devices) if (m.key == k) return &m;
@@ -249,11 +258,12 @@ struct Manager::Impl {
 
     std::wstring scan_failure_reason() const {
         if (last_endpoint_count == 0)
-            return L"Kein Logitech-HID++-Endpunkt gefunden (Empfänger angesteckt?).";
+            return tr(L"No Logitech HID++ endpoint found (receiver plugged in?).");
         if (endpoints.empty())
-            return L"HID++-Kanal ließ sich nicht öffnen: " +
-                   (last_open_error.empty() ? std::wstring(L"unbekannter Grund") : last_open_error);
-        return L"Empfänger erreichbar, aber kein gepaartes Gerät mit DPI oder Signalrate.";
+            return std::wstring(tr(L"Could not open the HID++ channel: ")) +
+                   (last_open_error.empty() ? tr(L"unknown reason")
+                                            : last_open_error.c_str());
+        return tr(L"Receiver reachable, but no paired device with DPI or report rate.");
     }
 
     // Full probing of all slots. Expensive, hence only at startup, on WM_DEVICECHANGE and on
@@ -290,10 +300,9 @@ struct Manager::Impl {
                 if (state != Device::SlotState::Awake) {
                     // Paired but currently unreachable: list it as a known, disconnected device
                     // instead of hiding it. As soon as it wakes up, tick() fills in the data and
-                    // applies the desired values. Until then it carries a provisional key -- only
-                    // an awake device reveals its unit ID.
+                    // applies the desired values. Until then it carries a provisional key and no
+                    // name -- only an awake device reveals its unit ID.
                     st.connected = false;
-                    st.info.name = L"Gerät (schläft)";
                     st.key = L"?" + std::to_wstring(index);
                     devices.push_back(std::move(st));
                     continue;
@@ -412,8 +421,8 @@ struct Manager::Impl {
         const bool any_awake = std::any_of(devices.begin(), devices.end(),
                                            [](const DeviceState& m) { return m.connected; });
         *is_error = !any_awake;
-        return any_awake ? L"Bereit."
-                         : L"Gerät gefunden, schläft gerade — kurz bewegen oder drücken.";
+        return any_awake ? tr(L"Ready.")
+                         : tr(L"Device found but asleep — move it or press a key.");
     }
 
     // Cheap pass: only ping known devices and refresh the values that can change. Returns true
@@ -528,7 +537,7 @@ struct Manager::Impl {
     void handle(const Command& c) {
         switch (c.kind) {
             case Command::Kind::FullScan: {
-                publish(L"Suche Geräte …", false, true);
+                publish(tr(L"Searching for devices …"), false, true);
                 full_scan();
                 for (auto& st : devices) {
                     if (!st.connected) continue;
@@ -568,18 +577,18 @@ struct Manager::Impl {
             case Command::Kind::SetDpi: {
                 DeviceState* st = device_by_key(c.key);
                 Device* dev = st ? device_for(*st) : nullptr;
-                if (!st || !dev) { publish(L"Gerät nicht erreichbar.", true, false); break; }
+                if (!st || !dev) { publish(tr(L"Device not reachable."), true, false); break; }
 
                 std::wstring err;
                 if (!write_dpi(*dev, st->dpi, c.value, &err)) {
-                    publish(L"DPI setzen fehlgeschlagen: " + err, true, false);
+                    publish(tr(L"Setting the DPI failed: ") + err, true, false);
                     break;
                 }
                 // Only read back the value, see apply_desired().
                 if (!read_dpi_current(*dev, &st->dpi)) st->dpi.current = st->dpi.snap(c.value);
                 desired[c.key].dpi = st->dpi.current;
                 wchar_t msg[80];
-                swprintf(msg, 80, L"Auflösung auf %u DPI gesetzt.", st->dpi.current);
+                swprintf(msg, 80, tr(L"Resolution set to %u DPI."), st->dpi.current);
                 publish(msg, false, false);
                 break;
             }
@@ -587,7 +596,7 @@ struct Manager::Impl {
             case Command::Kind::SetRate: {
                 DeviceState* st = device_by_key(c.key);
                 Device* dev = st ? device_for(*st) : nullptr;
-                if (!st || !dev) { publish(L"Gerät nicht erreichbar.", true, false); break; }
+                if (!st || !dev) { publish(tr(L"Device not reachable."), true, false); break; }
 
                 std::wstring err;
                 bool ok = write_rate(*dev, st->rate, c.value, &err);
@@ -611,12 +620,12 @@ struct Manager::Impl {
                             switched = false;
                         }
                     } else {
-                        err += L" — Umschalten in den Host-Modus scheiterte: " + mode_err;
+                        err += tr(L" — switching to host mode failed: ") + mode_err;
                     }
                 }
 
                 if (!ok) {
-                    publish(L"Signalrate setzen fehlgeschlagen: " + err, true, false);
+                    publish(tr(L"Setting the report rate failed: ") + err, true, false);
                     break;
                 }
                 if (switched) {
@@ -630,11 +639,11 @@ struct Manager::Impl {
 
                 wchar_t msg[200];
                 if (switched)
-                    swprintf(msg, 200, L"Signalrate auf %u Hz gesetzt — dafür in den "
-                                       L"Host-Modus geschaltet, beim Beenden zurück.",
+                    swprintf(msg, 200, tr(L"Report rate set to %u Hz — switched to host mode for "
+                                          L"this, reverted on exit."),
                              st->rate.current_hz);
                 else
-                    swprintf(msg, 200, L"Signalrate auf %u Hz gesetzt.", st->rate.current_hz);
+                    swprintf(msg, 200, tr(L"Report rate set to %u Hz."), st->rate.current_hz);
                 publish(msg, false, false);
                 break;
             }
@@ -643,20 +652,20 @@ struct Manager::Impl {
                 DeviceState* st = device_by_key(c.key);
                 Device* dev = st ? device_for(*st) : nullptr;
                 if (!st || !dev || !st->gkeys.valid) {
-                    publish(L"Tastatur nicht erreichbar.", true, false);
+                    publish(tr(L"Keyboard not reachable."), true, false);
                     break;
                 }
 
                 const bool on = c.value != 0;
                 std::wstring err;
                 if (!set_gkey_software_mode(*dev, on, &err)) {
-                    publish(L"G-Tasten umschalten fehlgeschlagen: " + err, true, false);
+                    publish(tr(L"Switching the G-keys failed: ") + err, true, false);
                     break;
                 }
                 desired[c.key].gkeys_active = on;
                 rebuild_gkey_watches();
-                publish(on ? L"G-Tasten werden von ghub-lite ausgewertet."
-                           : L"G-Tasten wieder auf Onboard-Belegung.", false, false);
+                publish(on ? tr(L"G-keys are handled by ghub-lite.")
+                           : tr(L"G-keys are back on their onboard assignment."), false, false);
                 break;
             }
 
@@ -700,7 +709,7 @@ struct Manager::Impl {
 
             if (batch.empty()) {
                 // A channel has died (device unplugged) without WM_DEVICECHANGE having triggered a
-                // scan that replaces it -- for instance because unplugging and plugging in fell into
+                // scan that replaces it -- for instance because unplugging and plugging fell into
                 // the same collection window. Then reconcile on our own; the scan drops the dead
                 // channel, so it remains a single scan.
                 if (any_channel_dead()) {

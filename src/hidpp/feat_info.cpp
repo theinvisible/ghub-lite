@@ -1,8 +1,12 @@
 #include "hidpp/feat_info.h"
 
+#include "i18n/i18n.h"
+
 #include <cwchar>
 
 namespace hidpp {
+
+using i18n::tr;
 
 std::wstring read_device_name(Device& dev) {
     Reply count = dev.call(kFeatDeviceName, 0);
@@ -80,11 +84,11 @@ OnboardMode read_onboard_mode(Device& dev) {
 
 bool set_onboard_mode(Device& dev, OnboardMode mode, std::wstring* error_out) {
     if (!dev.has(kFeatOnboardProfiles)) {
-        if (error_out) *error_out = L"Gerät kennt keine Onboard-Profile";
+        if (error_out) *error_out = tr(L"device does not support onboard profiles");
         return false;
     }
     if (mode != OnboardMode::Onboard && mode != OnboardMode::Host) {
-        if (error_out) *error_out = L"ungültiger Modus";
+        if (error_out) *error_out = tr(L"invalid mode");
         return false;
     }
 
@@ -97,7 +101,7 @@ bool set_onboard_mode(Device& dev, OnboardMode mode, std::wstring* error_out) {
     // Read back instead of trusting the reply: fn1 acknowledges even if the device then ignores
     // the request.
     if (read_onboard_mode(dev) != mode) {
-        if (error_out) *error_out = L"Gerät hat den Modus nicht übernommen";
+        if (error_out) *error_out = tr(L"device did not adopt the mode");
         return false;
     }
     return true;
@@ -111,19 +115,19 @@ std::wstring DeviceInfo::unit_key() const {
 
 const wchar_t* onboard_mode_text(OnboardMode m) {
     switch (m) {
-        case OnboardMode::Onboard: return L"Onboard-Modus";
-        case OnboardMode::Host:    return L"Host-Modus";
-        default:                   return L"Modus unbekannt";
+        case OnboardMode::Onboard: return tr(L"onboard mode");
+        case OnboardMode::Host:    return tr(L"host mode");
+        default:                   return tr(L"mode unknown");
     }
 }
 
 const wchar_t* charge_state_text(ChargeState c) {
     switch (c) {
         case ChargeState::Charging:
-        case ChargeState::ChargingSlow: return L"lädt";
-        case ChargeState::Complete:     return L"voll";
-        case ChargeState::Error:        return L"Ladefehler";
-        default:                        return L"Akku";
+        case ChargeState::ChargingSlow: return tr(L"charging");
+        case ChargeState::Complete:     return tr(L"full");
+        case ChargeState::Error:        return tr(L"charging error");
+        default:                        return tr(L"battery");
     }
 }
 

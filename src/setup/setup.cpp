@@ -13,6 +13,7 @@
 
 #include "app/ipc.h"
 #include "app/settings.h"
+#include "i18n/i18n.h"
 #include "version.h"
 
 #include <windows.h>
@@ -26,6 +27,8 @@
 #include <string>
 
 namespace {
+
+using i18n::tr;
 
 constexpr wchar_t kTitle[]        = L"ghub-lite Setup";
 constexpr wchar_t kVersion[]      = L"" GL_VERSION;
@@ -63,7 +66,8 @@ std::wstring error_text(DWORD code) {
     const DWORD n = FormatMessageW(
         FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
         nullptr, code, 0, reinterpret_cast<wchar_t*>(&buf), 0, nullptr);
-    std::wstring msg = (n && buf) ? std::wstring(buf, n) : std::wstring(L"unbekannter Fehler");
+    std::wstring msg = (n && buf) ? std::wstring(buf, n)
+                                  : std::wstring(tr(L"unknown error"));
     if (buf) LocalFree(buf);
     while (!msg.empty() && (msg.back() == L'\r' || msg.back() == L'\n')) msg.pop_back();
     return msg + L" [" + std::to_wstring(code) + L"]";
@@ -113,8 +117,8 @@ bool close_or_complain(CloseResult* result = nullptr) {
     const CloseResult r = close_running_instance();
     if (result) *result = r;
     if (r != CloseResult::Timeout) return true;
-    show_error(L"ghub-lite läuft noch und hat sich nicht innerhalb von 15 Sekunden beendet.\n\n"
-               L"Bitte über das Symbol im Infobereich beenden und das Setup erneut starten.");
+    show_error(tr(L"ghub-lite is still running and did not exit within 15 seconds.\n\n"
+                  L"Please exit it through its notification area icon and start the setup again."));
     return false;
 }
 
@@ -133,7 +137,7 @@ bool write_payload(const std::wstring& target, std::wstring* err) {
     const void* data = mem ? LockResource(mem) : nullptr;
     const DWORD size = res ? SizeofResource(nullptr, res) : 0;
     if (!data || size == 0) {
-        *err = L"Das Setup enthält keine Programmdatei.";
+        *err = tr(L"The setup does not contain a program file.");
         return false;
     }
 
@@ -143,7 +147,7 @@ bool write_payload(const std::wstring& target, std::wstring* err) {
     HANDLE f = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
                            FILE_ATTRIBUTE_NORMAL, nullptr);
     if (f == INVALID_HANDLE_VALUE) {
-        *err = L"Datei ließ sich nicht anlegen: " + error_text(GetLastError());
+        *err = tr(L"Could not create the file: ") + error_text(GetLastError());
         return false;
     }
     DWORD written = 0;
@@ -152,13 +156,13 @@ bool write_payload(const std::wstring& target, std::wstring* err) {
     CloseHandle(f);
     if (!ok || written != size) {
         DeleteFileW(tmp.c_str());
-        *err = L"Datei ließ sich nicht schreiben: " + error_text(code);
+        *err = tr(L"Could not write the file: ") + error_text(code);
         return false;
     }
     if (!MoveFileExW(tmp.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING)) {
         const DWORD mcode = GetLastError();
         DeleteFileW(tmp.c_str());
-        *err = L"ghub-lite.exe ließ sich nicht ersetzen: " + error_text(mcode);
+        *err = tr(L"Could not replace ghub-lite.exe: ") + error_text(mcode);
         return false;
     }
     return true;
@@ -171,7 +175,7 @@ bool create_shortcut(const std::wstring& lnk, const std::wstring& target, const 
     link->SetPath(target.c_str());
     link->SetWorkingDirectory(dir.c_str());
     link->SetIconLocation(target.c_str(), 0);
-    link->SetDescription(L"DPI, Signalrate und G-Tasten für Logitech-Geräte");
+    link->SetDescription(tr(L"DPI, report rate and G-keys for Logitech devices"));
 
     IPersistFile* file = nullptr;
     HRESULT hr = link->QueryInterface(IID_PPV_ARGS(&file));
@@ -222,14 +226,17 @@ bool write_uninstall_entry(const std::wstring& dir) {
 
 // Returns false = cancelled. autostart is input and output (check box in the dialog).
 bool ask_install(const std::wstring& dir, bool update, bool* autostart) {
-    const std::wstring instruction = std::wstring(update ? L"ghub-lite aktualisieren auf " : L"ghub-lite ")
-                                     + kVersion + (update ? L"" : L" installieren");
-    const std::wstring content =
-        L"Ziel: " + dir + L"\n\n"
-        L"Es werden keine Adminrechte gebraucht. Ein laufendes ghub-lite wird vorher sauber "
-        L"beendet und danach neu gestartet. Die Einstellungen bleiben erhalten.";
+    wchar_t instruction[80];
+    swprintf(instruction, 80,
+             update ? tr(L"Update ghub-lite to %s")
+                    : tr(L"Install ghub-lite %s"),
+             kVersion);
+    const std::wstring content = tr(L"Target: ") + dir +
+        tr(L"\n\nNo admin rights are needed. A running ghub-lite is closed cleanly beforehand and "
+           L"restarted afterwards. The settings are kept.");
 
-    const TASKDIALOG_BUTTON buttons[] = {{IDOK, update ? L"Aktualisieren" : L"Installieren"}};
+    const TASKDIALOG_BUTTON buttons[] = {{IDOK, update ? tr(L"Update")
+                                                      : tr(L"Install")}};
 
     TASKDIALOGCONFIG tdc{};
     tdc.cbSize = sizeof(tdc);
@@ -238,12 +245,12 @@ bool ask_install(const std::wstring& dir, bool update, bool* autostart) {
     tdc.dwCommonButtons = TDCBF_CANCEL_BUTTON;
     tdc.pszWindowTitle = kTitle;
     tdc.pszMainIcon = MAKEINTRESOURCEW(1);
-    tdc.pszMainInstruction = instruction.c_str();
+    tdc.pszMainInstruction = instruction;
     tdc.pszContent = content.c_str();
     tdc.pButtons = buttons;
     tdc.cButtons = 1;
     tdc.nDefaultButton = IDOK;
-    tdc.pszVerificationText = L"Beim Anmelden starten";
+    tdc.pszVerificationText = tr(L"Start at sign-in");
 
     int pressed = 0;
     BOOL checked = FALSE;
@@ -254,7 +261,10 @@ bool ask_install(const std::wstring& dir, bool update, bool* autostart) {
 
 int install(bool quiet) {
     const std::wstring dir = install_dir();
-    if (dir.empty()) { show_error(L"Der Ordner %LOCALAPPDATA% ließ sich nicht ermitteln."); return kExitError; }
+    if (dir.empty()) {
+        show_error(tr(L"Could not determine the %LOCALAPPDATA% folder."));
+        return kExitError;
+    }
     const std::wstring app = dir + L"\\" + kAppExe;
     const bool update = GetFileAttributesW(app.c_str()) != INVALID_FILE_ATTRIBUTES;
 
@@ -268,7 +278,7 @@ int install(bool quiet) {
 
     if (SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr) != ERROR_SUCCESS &&
         GetFileAttributesW(dir.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        show_error(L"Der Zielordner ließ sich nicht anlegen:\n" + dir);
+        show_error(tr(L"Could not create the target folder:\n") + dir);
         return kExitError;
     }
 
@@ -281,18 +291,21 @@ int install(bool quiet) {
     const std::wstring uninstaller = dir + L"\\" + kUninstallExe;
     if (_wcsicmp(self.c_str(), uninstaller.c_str()) != 0 &&
         !CopyFileW(self.c_str(), uninstaller.c_str(), FALSE)) {
-        show_error(L"Der Deinstaller ließ sich nicht ablegen: " + error_text(GetLastError()));
+        show_error(tr(L"Could not store the uninstaller: ") + error_text(GetLastError()));
         return kExitError;
     }
 
     // The following steps are convenience: if they fail, ghub-lite is still usable.
     std::wstring warnings;
     const std::wstring lnk = shortcut_path();
-    if (lnk.empty() || !create_shortcut(lnk, app, dir)) warnings += L"\n• Startmenü-Eintrag";
-    if (!write_uninstall_entry(dir)) warnings += L"\n• Eintrag unter „Apps & Features“";
+    if (lnk.empty() || !create_shortcut(lnk, app, dir))
+        warnings += tr(L"\n• Start menu entry");
+    if (!write_uninstall_entry(dir))
+        warnings += tr(L"\n• Entry under “Apps & Features”");
     if (!app::write_autostart(autostart, app)) warnings += L"\n• Autostart";
     if (!warnings.empty())
-        show_error(L"ghub-lite ist installiert, aber folgendes ließ sich nicht einrichten:" + warnings);
+        show_error(
+            tr(L"ghub-lite is installed, but the following could not be set up:") + warnings);
 
     // Interactively with a window as visible confirmation; quietly only if one was running
     // before -- and then the way it is started at logon.
@@ -337,12 +350,15 @@ bool schedule_dir_removal(const std::wstring& dir) {
 
 int uninstall(bool quiet) {
     const std::wstring dir = install_dir();
-    if (dir.empty()) { show_error(L"Der Ordner %LOCALAPPDATA% ließ sich nicht ermitteln."); return kExitError; }
+    if (dir.empty()) {
+        show_error(tr(L"Could not determine the %LOCALAPPDATA% folder."));
+        return kExitError;
+    }
 
     if (!quiet &&
         MessageBoxW(nullptr,
-                    L"ghub-lite entfernen?\n\nDie Einstellungen in %APPDATA%\\ghub-lite bleiben "
-                    L"erhalten und werden bei einer erneuten Installation wieder benutzt.",
+                    tr(L"Remove ghub-lite?\n\nThe settings in %APPDATA%\\ghub-lite are kept and "
+                       L"will be used again if you reinstall it."),
                     kTitle, MB_ICONQUESTION | MB_OKCANCEL | MB_DEFBUTTON2) != IDOK) {
         return kExitCancel;
     }
@@ -355,10 +371,11 @@ int uninstall(bool quiet) {
 
     // Show the final message before cleaning up: as long as it is open, this exe is still running
     // from the folder, and rmdir would not get past it.
-    if (!quiet) MessageBoxW(nullptr, L"ghub-lite wurde entfernt.", kTitle, MB_ICONINFORMATION | MB_OK);
+    if (!quiet) MessageBoxW(nullptr, tr(L"ghub-lite has been removed."),
+                    kTitle, MB_ICONINFORMATION | MB_OK);
 
     if (GetFileAttributesW(dir.c_str()) != INVALID_FILE_ATTRIBUTES && !schedule_dir_removal(dir)) {
-        show_error(L"Der Programmordner ließ sich nicht entfernen:\n" + dir);
+        show_error(tr(L"Could not remove the program folder:\n") + dir);
         return kExitError;
     }
     return kExitOk;
@@ -367,6 +384,8 @@ int uninstall(bool quiet) {
 } // namespace
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
+    i18n::set_language(i18n::kAuto);
+
     int argc = 0;
     wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     const bool quiet = argv && has_flag(argc, argv, L"quiet");

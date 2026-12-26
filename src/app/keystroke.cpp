@@ -1,9 +1,13 @@
 #include "app/keystroke.h"
 
+#include "i18n/i18n.h"
+
 #include <cwchar>
 #include <vector>
 
 namespace app {
+using i18n::mark;
+
 namespace {
 
 // Keys that belong to the extended key block. Without KEYEVENTF_EXTENDEDKEY, "Home" for
@@ -33,30 +37,30 @@ void fill(INPUT& in, uint16_t vk, bool up) {
 struct NamedKey {
     uint16_t vk;
     const wchar_t* storage;
-    const wchar_t* display;
+    const wchar_t* display;   // English, translated when shown
 };
 
 // Only the keys whose name does not come from the layout or whose layout name would be
 // useless. key_name() resolves everything else through the keyboard layout.
 const NamedKey kNamed[] = {
-    {VK_ESCAPE,  L"Esc",         L"Esc"},
-    {VK_RETURN,  L"Enter",       L"Enter"},
-    {VK_SPACE,   L"Space",       L"Leertaste"},
-    {VK_TAB,     L"Tab",         L"Tab"},
-    {VK_BACK,    L"Backspace",   L"Rücktaste"},
-    {VK_INSERT,  L"Insert",      L"Einfg"},
-    {VK_DELETE,  L"Delete",      L"Entf"},
-    {VK_HOME,    L"Home",        L"Pos1"},
-    {VK_END,     L"End",         L"Ende"},
-    {VK_PRIOR,   L"PageUp",      L"Bild auf"},
-    {VK_NEXT,    L"PageDown",    L"Bild ab"},
-    {VK_LEFT,    L"Left",        L"Links"},
-    {VK_RIGHT,   L"Right",       L"Rechts"},
-    {VK_UP,      L"Up",          L"Hoch"},
-    {VK_DOWN,    L"Down",        L"Runter"},
-    {VK_SNAPSHOT,L"PrintScreen", L"Druck"},
-    {VK_PAUSE,   L"Pause",       L"Pause"},
-    {VK_APPS,    L"Menu",        L"Menü"},
+    {VK_ESCAPE,  L"Esc",         mark(L"Esc")},
+    {VK_RETURN,  L"Enter",       mark(L"Enter")},
+    {VK_SPACE,   L"Space",       mark(L"Space")},
+    {VK_TAB,     L"Tab",         mark(L"Tab")},
+    {VK_BACK,    L"Backspace",   mark(L"Backspace")},
+    {VK_INSERT,  L"Insert",      mark(L"Insert")},
+    {VK_DELETE,  L"Delete",      mark(L"Delete")},
+    {VK_HOME,    L"Home",        mark(L"Home")},
+    {VK_END,     L"End",         mark(L"End")},
+    {VK_PRIOR,   L"PageUp",      mark(L"Page Up")},
+    {VK_NEXT,    L"PageDown",    mark(L"Page Down")},
+    {VK_LEFT,    L"Left",        mark(L"Left")},
+    {VK_RIGHT,   L"Right",       mark(L"Right")},
+    {VK_UP,      L"Up",          mark(L"Up")},
+    {VK_DOWN,    L"Down",        mark(L"Down")},
+    {VK_SNAPSHOT,L"PrintScreen", mark(L"Print Screen")},
+    {VK_PAUSE,   L"Pause",       mark(L"Pause")},
+    {VK_APPS,    L"Menu",        mark(L"Menu")},
 };
 
 const NamedKey* find_named(uint16_t vk) {
@@ -90,7 +94,7 @@ bool is_modifier(uint16_t vk) {
 }
 
 std::wstring key_name(uint16_t vk) {
-    if (const NamedKey* n = find_named(vk)) return n->display;
+    if (const NamedKey* n = find_named(vk)) return i18n::tr(n->display);
 
     if (vk >= VK_F1 && vk <= VK_F24) {
         wchar_t buf[8];
@@ -215,15 +219,18 @@ bool from_storage(const std::wstring& text, Keystroke* out) {
     return false;
 }
 
+std::wstring modifiers_to_display(const Keystroke& k) {
+    std::wstring s;
+    if (k.ctrl)  s += i18n::tr(L"Ctrl+");
+    if (k.alt)   s += L"Alt+";
+    if (k.shift) s += i18n::tr(L"Shift+");
+    if (k.win)   s += L"Win+";
+    return s;
+}
+
 std::wstring to_display(const Keystroke& k) {
     if (k.empty()) return L"—";
-    std::wstring s;
-    if (k.ctrl)  s += L"Strg+";
-    if (k.alt)   s += L"Alt+";
-    if (k.shift) s += L"Umschalt+";
-    if (k.win)   s += L"Win+";
-    s += key_name(k.vk);
-    return s;
+    return modifiers_to_display(k) + key_name(k.vk);
 }
 
 } // namespace app

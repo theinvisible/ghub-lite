@@ -37,6 +37,8 @@ private:
     LRESULT handle(UINT msg, WPARAM wp, LPARAM lp);
 
     void build_controls();
+    void set_control_texts();
+    void change_language(const std::wstring& language);
     void layout();
     void resize_to_design(const RECT* suggested);
     void rebuild_fonts();
@@ -48,7 +50,8 @@ private:
     void sync_host_mode(const hidpp::Snapshot& snap);
     void sync_current_key(const hidpp::Snapshot& snap);
     void update_tray_tip();
-    void update_device_list(const hidpp::Snapshot& snap);
+    // force: rebuild even if the devices are the same, e.g. because the language has changed.
+    void update_device_list(const hidpp::Snapshot& snap, bool force = false);
     void update_device_view(const hidpp::Snapshot& snap);
     void set_status(const std::wstring& text, bool error);
 

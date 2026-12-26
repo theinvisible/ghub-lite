@@ -3,6 +3,7 @@
 // Single binary: static CRT, no external dependencies, system DLLs only.
 
 #include "app/ipc.h"
+#include "i18n/i18n.h"
 #include "ui/dpi_panel.h"
 #include "ui/main_window.h"
 #include "ui/theme.h"
@@ -12,6 +13,8 @@
 
 namespace {
 
+using i18n::tr;
+
 bool has_flag(const wchar_t* cmdline, const wchar_t* flag) {
     return cmdline && wcsstr(cmdline, flag) != nullptr;
 }
@@ -19,6 +22,9 @@ bool has_flag(const wchar_t* cmdline, const wchar_t* flag) {
 } // namespace
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmdline, int) {
+    // Until the settings are loaded; MainWindow::create() then applies the saved choice.
+    i18n::set_language(i18n::kAuto);
+
     // Only one instance: a second one would compete for the same HID++ channel.
     HANDLE once = CreateMutexW(nullptr, TRUE, L"Local\\ghub-lite-single-instance");
     if (once && GetLastError() == ERROR_ALREADY_EXISTS) {
@@ -41,7 +47,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmdline, int) {
 
     ui::MainWindow window;
     if (!window.create(inst, has_flag(cmdline, L"--tray"))) {
-        MessageBoxW(nullptr, L"Das Fenster ließ sich nicht anlegen.", L"ghub-lite",
+        MessageBoxW(nullptr, tr(L"The window could not be created."), L"ghub-lite",
                     MB_ICONERROR | MB_OK);
         return 1;
     }

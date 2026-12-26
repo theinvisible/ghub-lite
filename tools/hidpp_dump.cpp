@@ -6,6 +6,7 @@
 // The probe only calls functions that are getters according to the protocol. Functions that
 // set something only run through the explicit switches --set-dpi / --set-rate.
 
+#include "i18n/i18n.h"
 #include "hidpp/device_manager.h"
 #include "hidpp/hid_enum.h"
 #include "hidpp/hidpp_device.h"
@@ -28,6 +29,8 @@ using namespace hidpp;
 
 namespace {
 
+using i18n::tr;
+
 struct Options {
     bool extended = false;    // also probe the getters that are less reliably documented
     int  set_dpi  = 0;
@@ -48,9 +51,10 @@ void warn_about_ghub() {
     }
     CloseHandle(snap);
     if (count > 0) {
-        wprintf(L"WARNUNG: %d laufende lghub*-Prozesse gefunden.\n", count);
-        wprintf(L"         G HUB pollt dieselben Geraete und faelscht das Bild. Fuer belastbare\n");
-        wprintf(L"         Ergebnisse G HUB vorher komplett beenden (auch das Tray-Icon).\n\n");
+        wprintf(tr(L"WARNING: %d running lghub* processes found.\n"
+                   L"         G HUB polls the same devices and distorts the picture. For reliable\n"
+                   L"         results exit G HUB completely first (including its tray icon).\n\n"),
+                count);
     }
 }
 
@@ -65,15 +69,15 @@ void print_reply(const wchar_t* label, const Reply& r) {
 void dump_features(Device& dev) {
     auto feats = dev.enumerate_features();
     if (feats.empty()) {
-        wprintf(L"    (Feature-Tabelle nicht lesbar)\n");
+        wprintf(tr(L"    (feature table not readable)\n"));
         return;
     }
     wprintf(L"    Features (%zu):\n", feats.size());
     for (const auto& f : feats) {
         wprintf(L"      idx %3u  0x%04X  v%u  %-30s%s%s%s\n",
                 f.index, f.id, f.version, feature_name(f.id),
-                f.obsolete()    ? L" [obsolet]" : L"",
-                f.hidden()      ? L" [versteckt]" : L"",
+                f.obsolete()    ? tr(L" [obsolete]") : L"",
+                f.hidden()      ? tr(L" [hidden]") : L"",
                 f.engineering() ? L" [engineering]" : L"");
     }
 }
@@ -97,7 +101,7 @@ void dump_dpi(Device& dev, const Options& opt) {
         }
     }
     if (!dev.has(kFeatAdjustableDpi) && !dev.has(kFeatExtAdjustableDpi))
-        wprintf(L"    (kein DPI-Feature)\n");
+        wprintf(tr(L"    (no DPI feature)\n"));
 }
 
 void dump_rate(Device& dev, const Options& opt) {
@@ -114,7 +118,7 @@ void dump_rate(Device& dev, const Options& opt) {
             print_reply(L"fn1 getActualReportRate", dev.call(kFeatExtReportRate, 1));
     }
     if (!dev.has(kFeatReportRate) && !dev.has(kFeatExtReportRate))
-        wprintf(L"    (kein Report-Rate-Feature)\n");
+        wprintf(tr(L"    (no report rate feature)\n"));
 }
 
 void dump_gkeys(Device& dev) {
@@ -162,7 +166,7 @@ void apply_sets(Device& dev, const Options& opt) {
             print_reply(L"SET 0x2201 fn3 setSensorDpi",
                         dev.call(kFeatAdjustableDpi, 3, {0, hi, lo}));
         } else {
-            wprintf(L"    --set-dpi: Geraet bietet kein DPI-Feature\n");
+            wprintf(tr(L"    --set-dpi: device has no DPI feature\n"));
         }
     }
 
@@ -170,7 +174,8 @@ void apply_sets(Device& dev, const Options& opt) {
         if (dev.has(kFeatReportRate)) {
             const int ms = 1000 / opt.set_rate;
             if (ms < 1 || ms > 8) {
-                wprintf(L"    --set-rate: %d Hz laesst sich mit 0x8060 nicht ausdruecken\n", opt.set_rate);
+                wprintf(
+                    tr(L"    --set-rate: %d Hz cannot be expressed with 0x8060\n"), opt.set_rate);
             } else {
                 print_reply(L"SET 0x8060 fn2 setReportRate",
                             dev.call(kFeatReportRate, 2, {static_cast<uint8_t>(ms)}));
@@ -188,16 +193,17 @@ void apply_sets(Device& dev, const Options& opt) {
                 case 8000: idx = 6; break;
                 default: break;
             }
-            if (idx < 0) wprintf(L"    --set-rate: %d Hz ist kein 0x8061-Ratenindex\n", opt.set_rate);
+            if (idx < 0)
+                wprintf(tr(L"    --set-rate: %d Hz is not a 0x8061 rate index\n"), opt.set_rate);
             else print_reply(L"SET 0x8061 fn2 setReportRate",
                              dev.call(kFeatExtReportRate, 2, {static_cast<uint8_t>(idx)}));
         } else {
-            wprintf(L"    --set-rate: Geraet bietet kein Report-Rate-Feature\n");
+            wprintf(tr(L"    --set-rate: device has no report rate feature\n"));
         }
     }
 
     if (opt.set_dpi > 0 || opt.set_rate > 0) {
-        wprintf(L"    -- Rueckgelesen --\n");
+        wprintf(tr(L"    -- Read back --\n"));
         dump_dpi(dev, opt);
         dump_rate(dev, opt);
     }
@@ -205,8 +211,8 @@ void apply_sets(Device& dev, const Options& opt) {
 
 void probe_endpoint(const HidppEndpoint& ep, const Options& opt) {
     wprintf(L"\n============================================================\n");
-    wprintf(L"Endpunkt VID %04X PID %04X\n", ep.long_col.vendor_id, ep.long_col.product_id);
-    wprintf(L"  Elternknoten : %s\n", ep.long_col.parent_id.c_str());
+    wprintf(tr(L"Endpoint VID %04X PID %04X\n"), ep.long_col.vendor_id, ep.long_col.product_id);
+    wprintf(tr(L"  parent node  : %s\n"), ep.long_col.parent_id.c_str());
     wprintf(L"  long      : UP=%04X U=%04X in=%u out=%u  %s\n",
             ep.long_col.usage_page, ep.long_col.usage,
             ep.long_col.input_len, ep.long_col.output_len, ep.long_col.path.c_str());
@@ -215,18 +221,18 @@ void probe_endpoint(const HidppEndpoint& ep, const Options& opt) {
                 ep.short_col.usage_page, ep.short_col.usage,
                 ep.short_col.input_len, ep.short_col.output_len);
     else
-        wprintf(L"  short     : (keine)\n");
+        wprintf(tr(L"  short     : (none)\n"));
     if (ep.has_very_long())
         wprintf(L"  very long : UP=%04X U=%04X in=%u out=%u\n",
                 ep.very_long_col.usage_page, ep.very_long_col.usage,
                 ep.very_long_col.input_len, ep.very_long_col.output_len);
     else
-        wprintf(L"  very long : (keine)\n");
+        wprintf(tr(L"  very long : (none)\n"));
 
     Channel ch;
     std::wstring err;
     if (!ch.open(ep, &err)) {
-        wprintf(L"  Kanal laesst sich nicht oeffnen: %s\n", err.c_str());
+        wprintf(tr(L"  Cannot open channel: %s\n"), err.c_str());
         return;
     }
 
@@ -239,7 +245,7 @@ void probe_endpoint(const HidppEndpoint& ep, const Options& opt) {
         if (!ping) continue;
 
         const std::wstring name = read_device_name(dev);
-        wprintf(L"\n  --- Geraeteindex 0x%02X  HID++ %u.%u  \"%s\" ---\n",
+        wprintf(tr(L"\n  --- Device index 0x%02X  HID++ %u.%u  \"%s\" ---\n"),
                 index, ping->major, ping->minor, name.empty() ? L"?" : name.c_str());
 
         dump_features(dev);
@@ -270,7 +276,7 @@ int run_gkey_listen(int seconds) {
 
             const uint8_t feat = dev.feature(kFeatGKeys)->index;
             Reply count = dev.call(kFeatGKeys, 0);
-            wprintf(L"\nGeraet 0x%02X \"%s\": %u G-Tasten, GKeys auf Feature-Index %u\n",
+            wprintf(tr(L"\nDevice 0x%02X \"%s\": %u G-keys, GKeys at feature index %u\n"),
                     index, read_device_name(dev).c_str(), count.param(0), feat);
 
             const DWORD t0 = GetTickCount();
@@ -280,7 +286,7 @@ int run_gkey_listen(int seconds) {
             });
 
             print_reply(L"fn2 enableSoftwareControl(1)", dev.call(kFeatGKeys, 2, {1}));
-            wprintf(L"  ... %d s lang G1..G5 druecken ...\n", seconds);
+            wprintf(tr(L"  ... press G1..G5 for %d s ...\n"), seconds);
             fflush(stdout);
             Sleep(static_cast<DWORD>(seconds) * 1000);
 
@@ -289,7 +295,7 @@ int run_gkey_listen(int seconds) {
             return 0;
         }
     }
-    wprintf(L"Kein Geraet mit Feature 0x8010 gefunden.\n");
+    wprintf(tr(L"No device with feature 0x8010 found.\n"));
     return 1;
 }
 
@@ -310,14 +316,17 @@ int run_button_spy(int seconds, int only_slot) {
             // The mouse is asleep all the time -- allow a few seconds to wake it up.
             Device::SlotState state = dev.probe(400);
             for (int i = 0; i < 20 && state == Device::SlotState::Asleep; ++i) {
-                if (i == 0) { wprintf(L"Maus schlaeft -- bitte kurz bewegen ...\n"); fflush(stdout); }
+                if (i == 0) {
+                    wprintf(tr(L"Mouse is asleep -- please move it briefly ...\n"));
+                    fflush(stdout);
+                }
                 Sleep(500);
                 state = dev.probe(400);
             }
             if (state != Device::SlotState::Awake || !dev.has(kFeatMouseButtonSpy)) continue;
 
             const uint8_t feat = dev.feature(kFeatMouseButtonSpy)->index;
-            wprintf(L"\nGeraet 0x%02X \"%s\": 0x8110 auf Feature-Index %u, Modus: %s\n",
+            wprintf(tr(L"\nDevice 0x%02X \"%s\": 0x8110 at feature index %u, mode: %s\n"),
                     index, read_device_name(dev).c_str(), feat,
                     onboard_mode_text(read_onboard_mode(dev)));
             print_reply(L"fn0 getMouseButtonCount",   dev.call(kFeatMouseButtonSpy, 0));
@@ -336,12 +345,12 @@ int run_button_spy(int seconds, int only_slot) {
                     if (down & (1u << bit)) pressed += L" Position " + std::to_wstring(bit + 1)
                                                        + L" (Bit " + std::to_wstring(bit) + L")";
                 wprintf(L"  %6lu ms  %s%s\n", GetTickCount() - t0, hex_dump(d, n).c_str(),
-                        pressed.empty() ? L"" : (L"   gedrueckt:" + pressed).c_str());
+                        pressed.empty() ? L"" : (tr(L"   pressed:") + pressed).c_str());
                 fflush(stdout);
             });
 
             print_reply(L"fn1 startMouseButtonSpy", dev.call(kFeatMouseButtonSpy, 1));
-            wprintf(L"  ... %d s lang die Tasten einzeln und langsam druecken ...\n", seconds);
+            wprintf(tr(L"  ... for %d s, press the buttons slowly, one at a time ...\n"), seconds);
             fflush(stdout);
             Sleep(static_cast<DWORD>(seconds) * 1000);
 
@@ -350,7 +359,7 @@ int run_button_spy(int seconds, int only_slot) {
             return 0;
         }
     }
-    wprintf(L"Kein waches Geraet mit Feature 0x8110 gefunden.\n");
+    wprintf(tr(L"No awake device with feature 0x8110 found.\n"));
     return 1;
 }
 
@@ -369,29 +378,29 @@ int run_onboard_mode_test(int hz, int only_slot) {
             if (!dev.has(kFeatOnboardProfiles) || !dev.has(kFeatReportRate)) continue;
 
             const OnboardMode before = read_onboard_mode(dev);
-            wprintf(L"\n%s (0x%02X): Modus vorher = %s\n",
+            wprintf(tr(L"\n%s (0x%02X): mode before = %s\n"),
                     read_device_name(dev).c_str(), index, onboard_mode_text(before));
 
             std::wstring err;
-            wprintf(L"  -> Host-Modus setzen: %s\n",
+            wprintf(tr(L"  -> set host mode: %s\n"),
                     set_onboard_mode(dev, OnboardMode::Host, &err) ? L"OK" : err.c_str());
 
             RateCaps caps;
             read_rate(dev, index != kIndexDirect, &caps);
             err.clear();
             const bool rate_ok = write_rate(dev, caps, static_cast<uint16_t>(hz), &err);
-            wprintf(L"  -> %d Hz setzen: %s\n", hz, rate_ok ? L"OK" : err.c_str());
-            print_reply(L"  zurueckgelesen fn1 getReportRate", dev.call(kFeatReportRate, 1));
+            wprintf(tr(L"  -> set %d Hz: %s\n"), hz, rate_ok ? L"OK" : err.c_str());
+            print_reply(tr(L"  read back fn1 getReportRate"), dev.call(kFeatReportRate, 1));
 
             // Restore the initial state -- a measurement, not an intervention.
             if (caps.valid && caps.current_hz) write_rate(dev, caps, caps.current_hz, nullptr);
             err.clear();
-            wprintf(L"  -> zurueck auf %s: %s\n", onboard_mode_text(before),
+            wprintf(tr(L"  -> back to %s: %s\n"), onboard_mode_text(before),
                     set_onboard_mode(dev, before, &err) ? L"OK" : err.c_str());
             return 0;
         }
     }
-    wprintf(L"Kein passendes Geraet gefunden.\n");
+    wprintf(tr(L"No matching device found.\n"));
     return 1;
 }
 
@@ -415,14 +424,14 @@ int run_set_mode(OnboardMode mode, int only_slot) {
             return ok ? 0 : 1;
         }
     }
-    wprintf(L"Kein passendes Geraet gefunden.\n");
+    wprintf(tr(L"No matching device found.\n"));
     return 1;
 }
 
 int run_manager_selftest() {
     // First the individual steps, with the same building blocks as the manager -- that shows
     // where it gets stuck instead of just "nothing found".
-    wprintf(L"-- Schrittweise --\n");
+    wprintf(tr(L"-- Step by step --\n"));
     auto eps = find_endpoints(kVendorLogitech);
     wprintf(L"find_endpoints: %zu\n", eps.size());
     for (auto& ep : eps) {
@@ -441,9 +450,10 @@ int run_manager_selftest() {
                                                  : std::nullopt;
             const DWORD dt = GetTickCount() - t0;
             if (!p) {
-                wprintf(L"    idx 0x%02X ping fehlgeschlagen (%lu ms): %s | roh: %s\n",
+                wprintf(tr(L"    idx 0x%02X ping failed (%lu ms): %s | raw: %s\n"),
                         index, dt, describe(raw).c_str(),
-                        raw.raw_len ? hex_dump(raw.raw.data(), raw.raw_len).c_str() : L"(nichts)");
+                        raw.raw_len ? hex_dump(raw.raw.data(), raw.raw_len).c_str()
+                                    : tr(L"(nothing)"));
                 continue;
             }
             DpiCaps dpi;
@@ -463,15 +473,16 @@ int run_manager_selftest() {
     for (int i = 0; i < 12; ++i) {
         Sleep(500);
         auto snap = manager.snapshot();
-        if (!snap) { wprintf(L"[%2d] kein Schnappschuss\n", i); continue; }
+        if (!snap) { wprintf(tr(L"[%2d] no snapshot\n"), i); continue; }
 
-        wprintf(L"[%2d] busy=%d ghub=%d geräte=%zu status=\"%s\"\n",
+        wprintf(tr(L"[%2d] busy=%d ghub=%d devices=%zu status=\"%s\"\n"),
                 i, snap->busy ? 1 : 0, snap->ghub_running ? 1 : 0,
                 snap->devices.size(), snap->status.c_str());
         for (const auto& m : snap->devices) {
-            wprintf(L"      %s key=%s idx=0x%02X %s art=%d dpi=%u rate=%u Hz gkeys=%d/%u featIdx=%u\n",
-                    m.info.name.c_str(), m.key.c_str(), m.index,
-                    m.connected ? L"verbunden" : L"getrennt",
+            wprintf(
+                tr(L"      %s key=%s idx=0x%02X %s kind=%d dpi=%u rate=%u Hz gkeys=%d/%u featIdx=%u\n"),
+                    m.display_name().c_str(), m.key.c_str(), m.index,
+                    m.connected ? tr(L"connected") : tr(L"disconnected"),
                     static_cast<int>(m.kind), m.dpi.current, m.rate.current_hz,
                     m.gkeys.valid ? 1 : 0, m.gkeys.count, m.gkeys.feature_index);
         }
@@ -487,6 +498,7 @@ int run_manager_selftest() {
 int wmain(int argc, wchar_t** argv) {
     _setmode(_fileno(stdout), _O_U8TEXT);
     SetConsoleOutputCP(CP_UTF8);
+    i18n::set_language(i18n::kAuto);
 
     Options opt;
     for (int i = 1; i < argc; ++i) {
@@ -533,7 +545,7 @@ int wmain(int argc, wchar_t** argv) {
 
     // Version in the header: the output ends up as a reference in docs/devlog/.
     wprintf(L"hidpp_dump " GL_VERSION L"\n\n");
-    wprintf(L"=== Alle Logitech-HID-Interfaces ===\n");
+    wprintf(tr(L"=== All Logitech HID interfaces ===\n"));
     for (const auto& hi : enumerate(kVendorLogitech)) {
         wprintf(L"  PID %04X  UP=%04X U=%04X  in=%-3u out=%-3u  %s\n",
                 hi.product_id, hi.usage_page, hi.usage, hi.input_len, hi.output_len,
@@ -542,13 +554,13 @@ int wmain(int argc, wchar_t** argv) {
     }
 
     const auto endpoints = find_endpoints(kVendorLogitech);
-    wprintf(L"\n=== %zu HID++-Endpunkt(e) ===\n", endpoints.size());
+    wprintf(tr(L"\n=== %zu HID++ endpoint(s) ===\n"), endpoints.size());
     if (endpoints.empty()) {
-        wprintf(L"Keine 0xFF00-Collections gefunden -- ohne die geht nichts.\n");
+        wprintf(tr(L"No 0xFF00 collections found -- nothing works without them.\n"));
         return 1;
     }
     for (const auto& ep : endpoints) probe_endpoint(ep, opt);
 
-    wprintf(L"\nFertig.\n");
+    wprintf(tr(L"\nDone.\n"));
     return 0;
 }

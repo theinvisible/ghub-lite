@@ -1,9 +1,14 @@
 #include "hidpp/feat_rate.h"
 
+#include "i18n/i18n.h"
+
 #include <algorithm>
 #include <cwchar>
 
 namespace hidpp {
+
+using i18n::tr;
+
 namespace {
 
 // 0x8061 knows no milliseconds, only indices into a fixed rate table.
@@ -50,7 +55,7 @@ bool RateCaps::supports(uint16_t hz) const {
 }
 
 std::wstring RateCaps::describe() const {
-    if (!valid) return L"keine einstellbare Signalrate";
+    if (!valid) return tr(L"no adjustable report rate");
     std::wstring s;
     wchar_t buf[24];
     for (size_t i = 0; i < rates_hz.size(); ++i) {
@@ -89,11 +94,11 @@ bool read_rate_current(Device& dev, RateCaps* caps) {
 
 bool write_rate(Device& dev, const RateCaps& caps, uint16_t hz, std::wstring* error_out) {
     if (!caps.valid) {
-        if (error_out) *error_out = L"Geraet bietet keine einstellbare Signalrate";
+        if (error_out) *error_out = tr(L"device has no adjustable report rate");
         return false;
     }
     if (!caps.supports(hz)) {
-        if (error_out) *error_out = L"Signalrate wird von diesem Geraet nicht angeboten";
+        if (error_out) *error_out = tr(L"report rate not offered by this device");
         return false;
     }
 
@@ -102,14 +107,14 @@ bool write_rate(Device& dev, const RateCaps& caps, uint16_t hz, std::wstring* er
         size_t idx = kExtRateCount;
         for (size_t i = 0; i < kExtRateCount; ++i) if (kExtRates[i] == hz) idx = i;
         if (idx == kExtRateCount) {
-            if (error_out) *error_out = L"Signalrate ist kein gueltiger 0x8061-Index";
+            if (error_out) *error_out = tr(L"report rate is not a valid 0x8061 index");
             return false;
         }
         r = dev.call(kFeatExtReportRate, 2, {static_cast<uint8_t>(idx)});
     } else {
         const int ms = 1000 / hz;
         if (ms < 1 || ms > 8) {
-            if (error_out) *error_out = L"Signalrate laesst sich mit 0x8060 nicht ausdruecken";
+            if (error_out) *error_out = tr(L"report rate cannot be expressed with 0x8060");
             return false;
         }
         r = dev.call(kFeatReportRate, 2, {static_cast<uint8_t>(ms)});

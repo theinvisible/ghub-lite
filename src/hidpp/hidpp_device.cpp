@@ -1,5 +1,7 @@
 #include "hidpp/hidpp_device.h"
 
+#include "i18n/i18n.h"
+
 #include <windows.h>
 
 extern "C" {
@@ -13,6 +15,9 @@ extern "C" {
 #include <vector>
 
 namespace hidpp {
+
+using i18n::tr;
+
 namespace {
 
 std::wstring last_error_text() {
@@ -21,7 +26,8 @@ std::wstring last_error_text() {
     const DWORD n = FormatMessageW(
         FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
         nullptr, code, 0, reinterpret_cast<wchar_t*>(&buf), 0, nullptr);
-    std::wstring msg = (n && buf) ? std::wstring(buf, n) : std::wstring(L"unbekannter Fehler");
+    std::wstring msg = (n && buf) ? std::wstring(buf, n)
+                                  : std::wstring(tr(L"unknown error"));
     if (buf) LocalFree(buf);
     while (!msg.empty() && (msg.back() == L'\r' || msg.back() == L'\n')) msg.pop_back();
     wchar_t prefix[32];
@@ -123,10 +129,10 @@ HANDLE open_collection(const std::wstring& path, std::wstring* error_out) {
 const wchar_t* status_text(Status s) {
     switch (s) {
         case Status::Ok:          return L"OK";
-        case Status::Timeout:     return L"keine Antwort (Zeitueberschreitung)";
-        case Status::IoError:     return L"E/A-Fehler";
-        case Status::DeviceError: return L"Geraetefehler";
-        case Status::NotOpen:     return L"Kanal nicht geoeffnet";
+        case Status::Timeout:     return tr(L"no reply (timeout)");
+        case Status::IoError:     return tr(L"I/O error");
+        case Status::DeviceError: return tr(L"device error");
+        case Status::NotOpen:     return tr(L"channel not open");
     }
     return L"?";
 }
@@ -134,34 +140,34 @@ const wchar_t* status_text(Status s) {
 const wchar_t* error_text(uint8_t code, bool legacy) {
     if (legacy) {
         switch (code) {
-            case 0x01: return L"unbekannte Unterfunktion";
-            case 0x02: return L"ungueltige Adresse";
-            case 0x03: return L"ungueltiger Wert";
-            case 0x04: return L"Verbindung fehlgeschlagen";
-            case 0x05: return L"zu viele Geraete";
-            case 0x06: return L"bereits vorhanden";
-            case 0x07: return L"belegt";
-            case 0x08: return L"unbekanntes Geraet";
-            case 0x09: return L"Ressourcenfehler";
-            case 0x0A: return L"Anfrage nicht erlaubt";
-            case 0x0B: return L"ungueltiger Parameter";
-            case 0x0C: return L"falsche PIN";
-            default:   return L"unbekannter 1.0-Fehler";
+            case 0x01: return tr(L"unknown subfunction");
+            case 0x02: return tr(L"invalid address");
+            case 0x03: return tr(L"invalid value");
+            case 0x04: return tr(L"connection failed");
+            case 0x05: return tr(L"too many devices");
+            case 0x06: return tr(L"already exists");
+            case 0x07: return tr(L"busy");
+            case 0x08: return tr(L"unknown device");
+            case 0x09: return tr(L"resource error");
+            case 0x0A: return tr(L"request not allowed");
+            case 0x0B: return tr(L"invalid parameter");
+            case 0x0C: return tr(L"wrong PIN");
+            default:   return tr(L"unknown 1.0 error");
         }
     }
     switch (code) {
-        case 0x00: return L"kein Fehler";
-        case 0x01: return L"unbekannt";
-        case 0x02: return L"ungueltiges Argument";
-        case 0x03: return L"Wert ausserhalb des Bereichs";
-        case 0x04: return L"Hardwarefehler";
-        case 0x05: return L"Logitech-intern";
-        case 0x06: return L"ungueltiger Feature-Index";
-        case 0x07: return L"ungueltige Funktions-ID";
-        case 0x08: return L"belegt";
-        case 0x09: return L"nicht erlaubt";
-        case 0x0A: return L"nicht unterstuetzt";
-        default:   return L"unbekannter 2.0-Fehler";
+        case 0x00: return tr(L"no error");
+        case 0x01: return tr(L"unknown");
+        case 0x02: return tr(L"invalid argument");
+        case 0x03: return tr(L"value out of range");
+        case 0x04: return tr(L"hardware error");
+        case 0x05: return tr(L"Logitech internal");
+        case 0x06: return tr(L"invalid feature index");
+        case 0x07: return tr(L"invalid function ID");
+        case 0x08: return tr(L"busy");
+        case 0x09: return tr(L"not allowed");
+        case 0x0A: return tr(L"unsupported");
+        default:   return tr(L"unknown 2.0 error");
     }
 }
 
@@ -169,7 +175,8 @@ std::wstring describe(const Reply& r) {
     if (r.status == Status::DeviceError) {
         wchar_t buf[160];
         swprintf(buf, 160, L"%s 0x%02X (%s)",
-                 r.legacy_error ? L"HID++1.0-Fehler" : L"HID++2.0-Fehler",
+                 r.legacy_error ? tr(L"HID++ 1.0 error")
+                                : tr(L"HID++ 2.0 error"),
                  r.error_code, error_text(r.error_code, r.legacy_error));
         return buf;
     }

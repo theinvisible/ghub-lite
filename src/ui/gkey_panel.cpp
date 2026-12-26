@@ -1,8 +1,13 @@
 #include "ui/gkey_panel.h"
 
+#include "i18n/i18n.h"
+
 #include <cwchar>
 
 namespace ui {
+
+using i18n::tr;
+
 namespace {
 
 // The hook needs global state -- the callback signature does not allow anything else. Only one
@@ -56,14 +61,20 @@ void GKeyPanel::create(HWND parent, HINSTANCE inst, int id_change, int id_clear)
         label_.push_back(make_static(parent, inst, name));
         value_.push_back(make_static(parent, inst, L"—", SS_PATHELLIPSIS));
         change_.push_back(CreateWindowExW(
-            0, L"Button", L"Ändern", WS_CHILD | BS_PUSHBUTTON | WS_TABSTOP, 0, 0, 10, 10, parent,
+            0, L"Button", L"", WS_CHILD | BS_PUSHBUTTON | WS_TABSTOP, 0, 0, 10, 10, parent,
             reinterpret_cast<HMENU>(static_cast<INT_PTR>(id_change + static_cast<int>(i))),
             inst, nullptr));
         clear_.push_back(CreateWindowExW(
-            0, L"Button", L"Löschen", WS_CHILD | BS_PUSHBUTTON | WS_TABSTOP, 0, 0, 10, 10, parent,
+            0, L"Button", L"", WS_CHILD | BS_PUSHBUTTON | WS_TABSTOP, 0, 0, 10, 10, parent,
             reinterpret_cast<HMENU>(static_cast<INT_PTR>(id_clear + static_cast<int>(i))),
             inst, nullptr));
     }
+    retranslate();
+}
+
+void GKeyPanel::retranslate() {
+    for (HWND b : change_) SetWindowTextW(b, tr(L"Change"));
+    for (HWND b : clear_)  SetWindowTextW(b, tr(L"Clear"));
 }
 
 void GKeyPanel::set_key_count(uint8_t count) {
@@ -147,7 +158,7 @@ void GKeyPanel::begin_capture(uint8_t gkey) {
     cancel_capture();
     capture_target_ = gkey;
     pending_ = app::Keystroke{};
-    SetWindowTextW(value_[gkey - 1], L"Tasten drücken … (Esc bricht ab)");
+    SetWindowTextW(value_[gkey - 1], tr(L"Press keys … (Esc cancels)"));
     install_hook(this);
     if (!g_hook) {   // hook refused -- better to abort honestly than to silently do nothing
         capture_target_ = 0;
@@ -165,12 +176,8 @@ void GKeyPanel::cancel_capture() {
 
 void GKeyPanel::refresh_capture_text() {
     if (!capture_target_) return;
-    std::wstring preview;
-    if (pending_.ctrl)  preview += L"Strg+";
-    if (pending_.alt)   preview += L"Alt+";
-    if (pending_.shift) preview += L"Umschalt+";
-    if (pending_.win)   preview += L"Win+";
-    if (preview.empty()) preview = L"Tasten drücken … (Esc bricht ab)";
+    std::wstring preview = app::modifiers_to_display(pending_);
+    if (preview.empty()) preview = tr(L"Press keys … (Esc cancels)");
     SetWindowTextW(value_[capture_target_ - 1], preview.c_str());
 }
 

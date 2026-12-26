@@ -7,6 +7,8 @@
 // identical mice remain distinguishable.
 #pragma once
 
+#include "i18n/i18n.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -47,6 +49,10 @@ public:
     bool minimize_to_tray() const { return minimize_to_tray_; }
     void set_minimize_to_tray(bool on);
 
+    // i18n::kAuto or the code of a language, see i18n::set_language().
+    const std::wstring& language() const { return language_; }
+    void set_language(const std::wstring& language);
+
     const std::vector<uint16_t>& presets() const { return presets_; }
 
     DeviceSettings device(const std::wstring& key) const;
@@ -58,6 +64,7 @@ private:
     std::wstring path_;
     bool autostart_ = false;
     bool minimize_to_tray_ = true;
+    std::wstring language_ = i18n::kAuto;
     std::vector<uint16_t> presets_{800, 1600, 3200, 6400};
 };
 

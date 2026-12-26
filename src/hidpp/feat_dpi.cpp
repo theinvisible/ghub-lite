@@ -1,9 +1,14 @@
 #include "hidpp/feat_dpi.h"
 
+#include "i18n/i18n.h"
+
 #include <algorithm>
 #include <cwchar>
 
 namespace hidpp {
+
+using i18n::tr;
+
 namespace {
 
 // The DPI list of 0x2201 fn1 is a sequence of u16, terminated by 0x0000.
@@ -135,13 +140,13 @@ std::vector<uint16_t> DpiCaps::enumerate(size_t limit) const {
 }
 
 std::wstring DpiCaps::describe() const {
-    if (!valid) return L"kein DPI-Feature";
+    if (!valid) return tr(L"no DPI feature");
     std::wstring s;
     wchar_t buf[96];
     for (size_t i = 0; i < segments.size(); ++i) {
         const auto& g = segments[i];
         if (g.step == 0) swprintf(buf, 96, L"%u", g.from);
-        else             swprintf(buf, 96, L"%u–%u (Schritt %u)", g.from, g.to, g.step);
+        else             swprintf(buf, 96, tr(L"%u–%u (step %u)"), g.from, g.to, g.step);
         if (i) s += L", ";
         s += buf;
     }
@@ -172,7 +177,7 @@ bool read_dpi_current(Device& dev, DpiCaps* caps) {
 
 bool write_dpi(Device& dev, const DpiCaps& caps, uint16_t dpi, std::wstring* error_out) {
     if (!caps.valid) {
-        if (error_out) *error_out = L"Geraet bietet keine einstellbare Aufloesung";
+        if (error_out) *error_out = tr(L"device has no adjustable resolution");
         return false;
     }
     const uint16_t value = caps.snap(dpi);

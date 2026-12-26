@@ -89,6 +89,9 @@ void Settings::load() {
                              buf, 128, path_.c_str());
     if (auto p = parse_presets(buf); !p.empty()) presets_ = p;
 
+    GetPrivateProfileStringW(kSectionApp, L"language", i18n::kAuto, buf, 128, path_.c_str());
+    language_ = buf;
+
     // The truth about autostart is in the registry, not in the INI -- the user might have
     // removed the entry elsewhere.
     autostart_ = read_autostart();
@@ -110,6 +113,12 @@ void Settings::set_autostart(bool on) {
 void Settings::set_minimize_to_tray(bool on) {
     minimize_to_tray_ = on;
     write_int(kSectionApp, L"minimize_to_tray", on ? 1 : 0);
+}
+
+void Settings::set_language(const std::wstring& language) {
+    language_ = language;
+    if (path_.empty()) return;
+    WritePrivateProfileStringW(kSectionApp, L"language", language.c_str(), path_.c_str());
 }
 
 DeviceSettings Settings::device(const std::wstring& key) const {

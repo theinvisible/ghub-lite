@@ -1,8 +1,8 @@
 // Key combination: capture, store, send.
 //
-// The INI holds the combination in a language-neutral form ("Ctrl+Shift+F13"), it is
-// displayed in German ("Strg+Umschalt+F13"). The INI should remain readable on another system
-// with a different language.
+// The INI holds the combination in a language-neutral form ("Ctrl+Shift+F13"), it is displayed
+// in the language of the UI ("Strg+Umschalt+F13" in German). The INI should remain readable on
+// another system with a different language.
 #pragma once
 
 #include <windows.h>
@@ -33,8 +33,11 @@ bool send(const Keystroke& k);
 std::wstring to_storage(const Keystroke& k);
 bool from_storage(const std::wstring& text, Keystroke* out);
 
-// "Strg+Umschalt+F13" -- for display.
+// "Strg+Umschalt+F13" or "Ctrl+Shift+F13" -- for display, depending on the language.
 std::wstring to_display(const Keystroke& k);
+
+// Only the modifiers, "Strg+Umschalt+" -- the preview while a combination is being captured.
+std::wstring modifiers_to_display(const Keystroke& k);
 
 // Name of a single key the way Windows calls it (uses the keyboard layout).
 std::wstring key_name(uint16_t vk);

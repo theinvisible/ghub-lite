@@ -2,6 +2,7 @@
 
 #include "app/ipc.h"
 #include "app/keystroke.h"
+#include "i18n/i18n.h"
 #include "ui/dpi_panel.h"
 #include "version.h"
 
@@ -17,6 +18,9 @@ extern "C" {
 #include <cwchar>
 
 namespace ui {
+
+using i18n::tr;
+
 namespace {
 
 constexpr const wchar_t* kClassName = app::kWindowClass;
@@ -49,6 +53,7 @@ enum : int {
     IDM_EXIT = app::kCmdExit,
     IDM_PRESET = 210,   // .. 217
     IDM_RATE   = 230,   // .. 237
+    IDM_LANGUAGE = 240,   // automatic, then one per entry of i18n::languages()
 };
 
 // Window size in DIP. The height depends on which panel is visible -- see design_height().
@@ -99,6 +104,7 @@ bool MainWindow::register_class(HINSTANCE inst) {
 bool MainWindow::create(HINSTANCE inst, bool start_hidden) {
     inst_ = inst;
     settings_.load();
+    i18n::set_language(settings_.language());
     theme_.refresh();
 
     hwnd_ = CreateWindowExW(0, kClassName, kWindowTitle,
@@ -180,7 +186,7 @@ void MainWindow::build_controls() {
                              inst_, nullptr);
     detail_ = make_static(hwnd_, inst_, L"");
 
-    head_dpi_ = make_static(hwnd_, inst_, L"Auflösung");
+    head_dpi_ = make_static(hwnd_, inst_, L"");
     slider_ = CreateWindowExW(0, kSliderClass, nullptr, WS_CHILD | WS_VISIBLE | WS_TABSTOP,
                               0, 0, 10, 10, hwnd_,
                               reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_SLIDER)),
@@ -204,24 +210,24 @@ void MainWindow::build_controls() {
     }
     range_ = make_static(hwnd_, inst_, L"");
 
-    head_rate_ = make_static(hwnd_, inst_, L"Signalrate");
+    head_rate_ = make_static(hwnd_, inst_, L"");
     rates_.create(hwnd_, inst_, IDC_RATE);
 
-    head_gkeys_ = make_static(hwnd_, inst_, L"G-Tasten");
+    head_gkeys_ = make_static(hwnd_, inst_, L"");
     gkeys_.create(hwnd_, inst_, IDC_GKEY_SET, IDC_GKEY_CLR);
     gkey_hint_ = make_static(hwnd_, inst_, L"", SS_ENDELLIPSIS);
-    chk_gkeys_ = CreateWindowExW(0, L"Button", L"G-Tasten von ghub-lite auswerten",
+    chk_gkeys_ = CreateWindowExW(0, L"Button", L"",
                                  WS_CHILD | WS_TABSTOP | BS_AUTOCHECKBOX,
                                  0, 0, 10, 10, hwnd_,
                                  reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_GKEYS_ON)),
                                  inst_, nullptr);
 
-    chk_autostart_ = CreateWindowExW(0, L"Button", L"Beim Anmelden starten",
+    chk_autostart_ = CreateWindowExW(0, L"Button", L"",
                                      WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
                                      0, 0, 10, 10, hwnd_,
                                      reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_AUTOSTART)),
                                      inst_, nullptr);
-    chk_tray_ = CreateWindowExW(0, L"Button", L"Beim Schließen in den Infobereich",
+    chk_tray_ = CreateWindowExW(0, L"Button", L"",
                                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
                                 0, 0, 10, 10, hwnd_,
                                 reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_TRAY)),
@@ -229,7 +235,8 @@ void MainWindow::build_controls() {
     Button_SetCheck(chk_autostart_, settings_.autostart() ? BST_CHECKED : BST_UNCHECKED);
     Button_SetCheck(chk_tray_, settings_.minimize_to_tray() ? BST_CHECKED : BST_UNCHECKED);
 
-    status_ = make_static(hwnd_, inst_, L"Suche Geräte …", SS_ENDELLIPSIS);
+    status_ = make_static(hwnd_, inst_, tr(L"Searching for devices …"), SS_ENDELLIPSIS);
+    set_control_texts();
 
     // Label the preset buttons from the INI.
     const auto& presets = settings_.presets();
@@ -245,6 +252,34 @@ void MainWindow::build_controls() {
     }
 
     apply_fonts();
+}
+
+// The fixed labels. Everything else is composed anew from the snapshot by update_device_view().
+void MainWindow::set_control_texts() {
+    SetWindowTextW(head_dpi_, tr(L"Resolution"));
+    SetWindowTextW(head_rate_, tr(L"Report rate"));
+    SetWindowTextW(head_gkeys_, tr(L"G-keys"));
+    SetWindowTextW(chk_gkeys_, tr(L"Let ghub-lite handle the G-keys"));
+    SetWindowTextW(chk_autostart_, tr(L"Start at sign-in"));
+    SetWindowTextW(chk_tray_, tr(L"Close to the notification area"));
+    gkeys_.retranslate();
+}
+
+void MainWindow::change_language(const std::wstring& language) {
+    settings_.set_language(language);
+    i18n::set_language(language);
+
+    gkeys_.cancel_capture();   // its prompt is still in the previous language
+    set_control_texts();
+    update_tray_tip();
+    if (snap_) {
+        update_device_list(*snap_, true);
+        update_device_view(*snap_);
+        // The manager composed its last message in the previous language. Mark it as seen,
+        // otherwise the next tick would bring it back.
+        last_manager_status_ = snap_->status;
+    }
+    set_status(tr(L"Language: ") + std::wstring(i18n::active().name), false);
 }
 
 void MainWindow::apply_fonts() {
@@ -379,7 +414,7 @@ void MainWindow::set_status(const std::wstring& text, bool error) {
     InvalidateRect(status_, nullptr, TRUE);
 }
 
-void MainWindow::update_device_list(const hidpp::Snapshot& snap) {
+void MainWindow::update_device_list(const hidpp::Snapshot& snap, bool force) {
     // Only rebuild if the list has really changed -- otherwise the combo box closes on every
     // tick.
     const int have = ComboBox_GetCount(combo_);
@@ -391,14 +426,14 @@ void MainWindow::update_device_list(const hidpp::Snapshot& snap) {
             if (!stored || snap.devices[i].key != stored) { same = false; break; }
         }
     }
-    if (same) return;
+    if (same && !force) return;
 
     for (int i = 0; i < have; ++i)
         delete[] reinterpret_cast<wchar_t*>(ComboBox_GetItemData(combo_, i));
     ComboBox_ResetContent(combo_);
 
     for (const auto& m : snap.devices) {
-        const std::wstring label = m.info.name.empty() ? L"Logitech-Maus" : m.info.name;
+        const std::wstring label = m.display_name();
         const int idx = ComboBox_AddString(combo_, label.c_str());
         auto* key = new wchar_t[m.key.size() + 1];
         wcscpy_s(key, m.key.size() + 1, m.key.c_str());
@@ -421,8 +456,8 @@ void MainWindow::update_device_view(const hidpp::Snapshot& snap) {
     updating_ = true;
 
     if (!m) {
-        set_text(detail_, snap.ghub_running ? L"Kein Gerät — läuft noch G HUB?"
-                                            : L"Kein unterstütztes Gerät gefunden.");
+        set_text(detail_, snap.ghub_running ? tr(L"No device — is G HUB still running?")
+                                            : tr(L"No supported device found."));
         set_text(range_, L"");
         set_text(edit_, L"");
         EnableWindow(slider_, FALSE);
@@ -440,14 +475,15 @@ void MainWindow::update_device_view(const hidpp::Snapshot& snap) {
     show_keyboard_panel(keyboard);
 
     // Header line: connection, operating mode, battery.
-    std::wstring detail = m->connected ? L"verbunden" : L"nicht verbunden";
+    std::wstring detail = m->connected ? tr(L"connected")
+                                       : tr(L"not connected");
     detail += L"  ·  ";
     detail += hidpp::onboard_mode_text(m->info.onboard);
     if (m->info.has_battery) {
         wchar_t buf[64];
-        swprintf(buf, 64, L"  ·  Akku %u %%", m->info.battery_percent);
+        swprintf(buf, 64, tr(L"  ·  Battery %u%%"), m->info.battery_percent);
         detail += buf;
-        // The charge state is only added if it says something -- "Battery 84 % (battery)" would
+        // The charge state is only added if it says something -- "Battery 84% (battery)" would
         // just be noise.
         if (m->info.charge != hidpp::ChargeState::Discharging) {
             detail += L" (";
@@ -470,8 +506,8 @@ void MainWindow::update_device_view(const hidpp::Snapshot& snap) {
 
         set_text(gkey_hint_,
                  snap.ghub_running
-                     ? L"G HUB läuft und greift auf dieselben Tasten zu — besser beenden."
-                     : L"Die Tasten wirken nur, solange ghub-lite läuft.");
+                     ? tr(L"G HUB is running and uses the same keys — better exit it.")
+                     : tr(L"The keys only work while ghub-lite is running."));
 
         gkeys_.show(true);
         layout();
@@ -495,12 +531,12 @@ void MainWindow::update_device_view(const hidpp::Snapshot& snap) {
         std::wstring info = m->dpi.describe();
         if (m->dpi.dflt) {
             wchar_t buf[48];
-            swprintf(buf, 48, L"  ·  Standard %u", m->dpi.dflt);
+            swprintf(buf, 48, tr(L"  ·  Default %u"), m->dpi.dflt);
             info += buf;
         }
         set_text(range_, info);
     } else {
-        set_text(range_, L"Dieses Gerät bietet keine einstellbare Auflösung.");
+        set_text(range_, tr(L"This device has no adjustable resolution."));
         SetWindowTextW(edit_, L"");
     }
 
@@ -528,10 +564,11 @@ void MainWindow::update_tray_tip() {
 
     wchar_t tip[128];
     if (m->kind == hidpp::DeviceKind::Keyboard)
-        swprintf(tip, 128, L"ghub-lite — %s\n%u G-Tasten", m->info.name.c_str(), m->gkeys.count);
+        swprintf(tip, 128, tr(L"ghub-lite — %s\n%u G-keys"),
+                 m->display_name().c_str(), m->gkeys.count);
     else
         swprintf(tip, 128, L"ghub-lite — %s\n%u DPI · %u Hz",
-                 m->info.name.c_str(), m->dpi.current, m->rate.current_hz);
+                 m->display_name().c_str(), m->dpi.current, m->rate.current_hz);
     tray_.set_tip(tip);
 }
 
@@ -599,7 +636,7 @@ void MainWindow::on_snapshot() {
             set_status(snap_->status, snap_->status_is_error);
         }
     } else if (snap_->ghub_running) {
-        set_status(L"Hinweis: G HUB läuft und setzt Werte womöglich zurück.", true);
+        set_status(tr(L"Note: G HUB is running and may reset values."), true);
     }
 }
 
@@ -679,7 +716,7 @@ void MainWindow::on_gkey_pressed(uint8_t gkey, uint32_t unit_id) {
     wchar_t msg[160];
     app::Keystroke k;
     if (!app::from_storage(ds.gkey(gkey - 1), &k)) {
-        swprintf(msg, 160, L"G%u ist nicht belegt.", gkey);
+        swprintf(msg, 160, tr(L"G%u is not assigned."), gkey);
         set_status(msg, false);
         return;
     }
@@ -687,7 +724,7 @@ void MainWindow::on_gkey_pressed(uint8_t gkey, uint32_t unit_id) {
     // Feedback in the status line: otherwise there is no telling whether the key did not arrive
     // or the combination has no effect at its target.
     const bool ok = app::send(k);
-    swprintf(msg, 160, ok ? L"G%u → %s" : L"G%u → %s (Senden fehlgeschlagen)",
+    swprintf(msg, 160, ok ? L"G%u → %s" : tr(L"G%u → %s (sending failed)"),
              gkey, app::to_display(k).c_str());
     set_status(msg, !ok);
 }
@@ -703,14 +740,15 @@ void MainWindow::on_gkey_captured(uint8_t gkey) {
 
     wchar_t msg[128];
     if (ds.gkeys[gkey - 1].empty())
-        swprintf(msg, 128, L"G%u gelöscht.", gkey);
+        swprintf(msg, 128, tr(L"G%u cleared."), gkey);
     else
-        swprintf(msg, 128, L"G%u belegt mit %s.", gkey, app::to_display(gkeys_.captured()).c_str());
+        swprintf(msg, 128, tr(L"G%u assigned to %s."),
+                 gkey, app::to_display(gkeys_.captured()).c_str());
     set_status(msg, false);
 
     // Without active software mode the fresh assignment would silently do nothing.
     if (!ds.gkeys_active && !ds.gkeys[gkey - 1].empty())
-        set_status(std::wstring(msg) + L" Noch nicht aktiv — Haken unten setzen.", true);
+        set_status(std::wstring(msg) + tr(L" Not active yet — tick the box below."), true);
 }
 
 void MainWindow::toggle_window(bool show) {
@@ -739,8 +777,7 @@ void MainWindow::show_tray_menu() {
     const hidpp::DeviceState* m = current();
 
     if (m) {
-        AppendMenuW(menu, MF_STRING | MF_DISABLED,
-                    0, m->info.name.empty() ? L"Logitech-Maus" : m->info.name.c_str());
+        AppendMenuW(menu, MF_STRING | MF_DISABLED, 0, m->display_name().c_str());
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
 
         const auto& presets = settings_.presets();
@@ -769,8 +806,24 @@ void MainWindow::show_tray_menu() {
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     }
 
-    AppendMenuW(menu, MF_STRING, IDM_SHOW, L"Fenster anzeigen");
-    AppendMenuW(menu, MF_STRING, IDM_EXIT, L"Beenden");
+    // Each language under its own name, so that one finds the way back from the wrong one.
+    HMENU lang = CreatePopupMenu();
+    AppendMenuW(lang, MF_STRING, IDM_LANGUAGE, tr(L"Automatic"));
+    const auto languages = i18n::languages();
+    UINT checked = IDM_LANGUAGE;
+    for (size_t i = 0; i < languages.size(); ++i) {
+        const UINT id = static_cast<UINT>(IDM_LANGUAGE + 1 + i);
+        AppendMenuW(lang, MF_STRING, id, languages[i]->name);
+        if (_wcsicmp(settings_.language().c_str(), languages[i]->code) == 0) checked = id;
+    }
+    CheckMenuRadioItem(lang, IDM_LANGUAGE, static_cast<UINT>(IDM_LANGUAGE + languages.size()),
+                       checked, MF_BYCOMMAND);
+    // DestroyMenu() below takes the submenu with it.
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(lang), tr(L"Language"));
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+
+    AppendMenuW(menu, MF_STRING, IDM_SHOW, tr(L"Show window"));
+    AppendMenuW(menu, MF_STRING, IDM_EXIT, tr(L"Exit"));
 
     POINT pt{};
     GetCursorPos(&pt);
@@ -1005,8 +1058,9 @@ LRESULT MainWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 settings_.set_autostart(on);
                 Button_SetCheck(chk_autostart_, settings_.autostart() ? BST_CHECKED : BST_UNCHECKED);
                 set_status(settings_.autostart() == on
-                               ? (on ? L"Autostart eingerichtet." : L"Autostart entfernt.")
-                               : L"Autostart-Eintrag ließ sich nicht schreiben.",
+                               ? (on ? tr(L"Autostart set up.")
+                                     : tr(L"Autostart removed."))
+                               : tr(L"Could not write the autostart entry."),
                            settings_.autostart() != on);
                 return 0;
             }
@@ -1045,6 +1099,13 @@ LRESULT MainWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 return 0;
             }
+            if (id == IDM_LANGUAGE) { change_language(i18n::kAuto); return 0; }
+            if (id > IDM_LANGUAGE) {
+                const auto languages = i18n::languages();
+                const size_t i = static_cast<size_t>(id - IDM_LANGUAGE - 1);
+                if (i < languages.size()) change_language(languages[i]->code);
+                return 0;
+            }
             return 0;
         }
 
@@ -1065,7 +1126,7 @@ LRESULT MainWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             // logoff and shutdown -- as after Stop-Process -Force. No deadlock while waiting for
             // the worker: it and the dispatchers only post.
             if (wp) {
-                ShutdownBlockReasonCreate(hwnd_, L"ghub-lite stellt die Geräte zurück …");
+                ShutdownBlockReasonCreate(hwnd_, tr(L"ghub-lite is resetting the devices …"));
                 shutdown_devices();
                 ShutdownBlockReasonDestroy(hwnd_);
             }

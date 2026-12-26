@@ -1,6 +1,10 @@
 #include "hidpp/hidpp_root.h"
 
+#include "i18n/i18n.h"
+
 namespace hidpp {
+
+using i18n::tr;
 
 const wchar_t* feature_name(uint16_t id) {
     switch (id) {
@@ -36,7 +40,7 @@ const wchar_t* feature_name(uint16_t id) {
         case 0x2250: return L"AnalysisMode";
         case 0x8010: return L"GKeys";
         case 0x8020: return L"MKeys";
-        case 0x8030: return L"MR (Makroaufnahme)";
+        case 0x8030: return tr(L"MR (macro recording)");
         case 0x8040: return L"BrightnessControl";
         case 0x8060: return L"ReportRate";
         case 0x8061: return L"ExtendedAdjustableReportRate";
@@ -47,7 +51,7 @@ const wchar_t* feature_name(uint16_t id) {
         case 0x8100: return L"OnboardProfiles";
         case 0x8110: return L"MouseButtonSpy";
         case 0x8123: return L"ForceFeedback";
-        default:     return L"(unbekannt)";
+        default:     return tr(L"(unknown)");
     }
 }
 

@@ -62,6 +62,17 @@ function(gl_set_warnings target)
 endfunction()
 
 # ---------------------------------------------------------------------------
+# ghub_i18n: texts in several languages. Source language is English, every other language is
+# one lang_*.cpp -- see src/i18n/i18n.h.
+# ---------------------------------------------------------------------------
+add_library(ghub_i18n STATIC
+    src/i18n/i18n.cpp
+    src/i18n/lang_de.cpp
+)
+target_include_directories(ghub_i18n PUBLIC src)
+gl_set_warnings(ghub_i18n)
+
+# ---------------------------------------------------------------------------
 # ghub_hidpp: HID enumeration + HID++ 2.0 transport + features.
 # No UI dependency, so that the console probe uses the same code base.
 # ---------------------------------------------------------------------------
@@ -77,7 +88,7 @@ add_library(ghub_hidpp STATIC
     src/hidpp/device_manager.cpp
 )
 target_include_directories(ghub_hidpp PUBLIC src)
-target_link_libraries(ghub_hidpp PUBLIC setupapi hid cfgmgr32)
+target_link_libraries(ghub_hidpp PUBLIC ghub_i18n setupapi hid cfgmgr32)
 gl_set_warnings(ghub_hidpp)
 
 # ---------------------------------------------------------------------------
@@ -147,7 +158,7 @@ target_include_directories(ghub-lite-setup PRIVATE src ${GL_GEN_DIR})
 set_source_files_properties(${CMAKE_BINARY_DIR}/setup_payload.rc PROPERTIES
     OBJECT_DEPENDS ${GL_PAYLOAD})
 target_link_libraries(ghub-lite-setup PRIVATE
-    comctl32 ole32 uuid shell32 advapi32 user32)
+    ghub_i18n comctl32 ole32 uuid shell32 advapi32 user32)
 gl_set_warnings(ghub-lite-setup)
 if(MSVC)
     set_target_properties(ghub-lite-setup PROPERTIES LINK_FLAGS "/MANIFEST:NO")

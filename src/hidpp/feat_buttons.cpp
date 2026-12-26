@@ -1,9 +1,14 @@
 #include "hidpp/feat_buttons.h"
 
+#include "i18n/i18n.h"
+
 #include <algorithm>
 #include <utility>
 
 namespace hidpp {
+
+using i18n::tr;
+
 namespace {
 
 constexpr uint8_t kHidBack    = 4;
@@ -47,14 +52,14 @@ bool write_button_mapping(Device& dev, const std::vector<uint8_t>& mapping, std:
     // An empty or too short mapping would fill the remaining positions with 0 -- that is, switch
     // buttons off. Only write complete tables.
     if (mapping.empty() || mapping.size() > 16) {
-        if (error_out) *error_out = L"ungültiges Tasten-Mapping";
+        if (error_out) *error_out = tr(L"invalid button mapping");
         return false;
     }
     // Device::call only takes an initializer_list; here, however, the length is only known at
     // run time -- hence straight through the channel.
     auto fi = dev.feature(kFeatMouseButtonSpy);
     if (!fi || !dev.channel()) {
-        if (error_out) *error_out = L"Gerät kennt 0x8110 nicht";
+        if (error_out) *error_out = tr(L"device does not support 0x8110");
         return false;
     }
     Reply w = dev.channel()->call(dev.index(), fi->index, 4, mapping.data(), mapping.size());

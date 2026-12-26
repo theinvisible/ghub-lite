@@ -26,6 +26,7 @@ public:
     static constexpr size_t kMaxKeys = 8;
 
     void create(HWND parent, HINSTANCE inst, int id_change, int id_clear);
+    void retranslate();   // label the buttons in the current language
     void set_key_count(uint8_t count);
     void set_binding(uint8_t gkey, const std::wstring& display);
     void set_enabled(bool on);
